@@ -1,8 +1,8 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180028";
-import { createPlan } from "./plan.js?v=202612180028";
-import { GlidePlayer } from "./glide.js?v=202612180028";
-import { mountOrb } from "./orb.js?v=202612180028";
-import { concept, finishes, views, products } from "./config.js?v=202612180028";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180030";
+import { createPlan } from "./plan.js?v=202612180030";
+import { GlidePlayer } from "./glide.js?v=202612180030";
+import { mountOrb } from "./orb.js?v=202612180030";
+import { concept, finishes, views, products } from "./config.js?v=202612180030";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -111,7 +111,9 @@ function buildHotspots() {
   hotspotLayer.replaceChildren();
   const c = layout.cameras[state.cam].pos;
   hotspots = layout.links.filter((l) => l.from === state.cam).map((l) => {
-    const { u, v } = uvFromWorld(c, l.via);
+    // at eye level (the camera's own height), so a marker sits on the horizon however near the
+    // doorway is, instead of dropping toward the floor
+    const { u, v } = uvFromWorld(c, [l.via[0], l.via[1], c[2]]);
     const el = document.createElement("button");
     el.type = "button";
     el.className = "hotspot";
