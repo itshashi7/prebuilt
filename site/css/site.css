@@ -505,9 +505,11 @@ h1, h2, h3 { letter-spacing: -0.022em; }
 .finish-option .disc { grid-row: 1; grid-column: 1; justify-self: end; align-self: end; }
 .finish-name { grid-row: 1; grid-column: 2; padding-bottom: 2px; }
 
-/* the slide-out only needs horizontal clipping; clip x only so descenders (g, p, y) never get cut */
-.hotspot-label, .hotspot .hotspot-label { overflow: visible; overflow-x: clip; overflow-y: visible; padding-block: 0; line-height: 1.35; }
-.finish-name { overflow-x: clip; overflow-y: visible; }
+/* The slide-out only needs clipping at the sides. overflow-x: clip also cut the bottom of
+   g, p and y in Chrome, so the sides are clipped with clip-path instead, which leaves
+   room above and below the line for every ascender and descender. */
+.hotspot-label, .hotspot .hotspot-label { overflow: visible; clip-path: inset(-0.5em 0 -0.5em 0); padding-block: 0; line-height: 1.35; }
+.finish-name { overflow: visible; clip-path: inset(-0.5em 0 -0.5em 0); }
 
 
 /* ================================================================ finish switch (definitive)
