@@ -1,8 +1,8 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180013";
-import { createPlan } from "./plan.js?v=202612180013";
-import { GlidePlayer } from "./glide.js?v=202612180013";
-import { mountOrb } from "./orb.js?v=202612180013";
-import { concept, finishes, views, products } from "./config.js?v=202612180013";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180019";
+import { createPlan } from "./plan.js?v=202612180019";
+import { GlidePlayer } from "./glide.js?v=202612180019";
+import { mountOrb } from "./orb.js?v=202612180019";
+import { concept, finishes, views, products } from "./config.js?v=202612180019";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -133,21 +133,41 @@ const warm = new Set();
 // one download per file, shared by the viewer and the warm-up: a room clicked while its file is
 // still warming waits for that same download instead of starting a second one
 const files = new Map();   // url -> Promise<Blob>
+const warmCtl = new Map(); // background downloads in flight -> their AbortController
+const claimed = new Set(); // files something on screen is waiting for: never cancelled
 function getFile(url, low = false) {
+  if (!low) claimed.add(url);
   let p = files.get(url);
   if (!p) {
-    p = fetch(url, { priority: low ? "low" : "high" }).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); });
-    p.then(() => warm.add(url), () => files.delete(url));
+    const ctl = low ? new AbortController() : null;
+    if (ctl) warmCtl.set(url, ctl);
+    p = fetch(url, { priority: low ? "low" : "high", signal: ctl?.signal }).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); });
+    p.then(() => warm.add(url), () => files.delete(url)).finally(() => warmCtl.delete(url));
     files.set(url, p);
   }
   return p;
 }
 viewer.blobFor = (url) => getFile(url);
+// resolves once the queue has fetched this file (it never starts the download itself)
+function whenFetched(url) {
+  return new Promise((res, rej) => {
+    let tries = 0;   // a download cancelled for a click is retried by the queue: wait for that one
+    const check = () => { const p = files.get(url); p ? p.then(res, () => (++tries < 20 ? setTimeout(check, 300) : rej())) : setTimeout(check, 150); };
+    check();
+  });
+}
 // while a room or light you asked for is loading, the warm-up holds back so it gets all the bandwidth
 let asked = 0;
+// film and glide frames already downloading are cancelled too (and fetched again later), so the
+// room you asked for doesn't queue behind a dozen of them; room files are never cancelled
+let bg = new AbortController();
 function asking(p) {
+  if (!asked) {
+    bg.abort(); bg = new AbortController();
+    for (const [url, ctl] of warmCtl) if (!claimed.has(url)) { ctl.abort(); warmQueue.unshift(url); }
+  }
   asked++;
-  p.finally(() => { asked--; pumpWarm(); }).catch(() => {});
+  p.finally(() => { asked--; pumpWarm(); glide._pump(); }).catch(() => {});
   return p;
 }
 function texFor(id, mode = state.mode) {
@@ -163,7 +183,13 @@ function texFor(id, mode = state.mode) {
     e.p = viewer.fetch(A, B, quick ? "2k" : null)
       .then((t) => {
         e.tex = t;
-        if (quick) viewer.sharpen(t, A, B).then(() => { warm.add(viewer.pickSize(A)); warm.add(viewer.pickSize(B)); }, () => {});
+        // the full-size files come through the background queue (low priority, paused while
+        // you wait for anything else), then swap in
+        if (quick) {
+          const big = [viewer.pickSize(A), viewer.pickSize(B)];
+          warmFiles(big, true);
+          Promise.all(big.map(whenFetched)).then(() => viewer.sharpen(t, A, B)).catch(() => {});
+        }
         return t;
       }, (err) => { cache.delete(key); throw err; });
     cache.set(key, e);
@@ -177,8 +203,11 @@ function texFor(id, mode = state.mode) {
 const warmQueue = [];
 let warming = 0;
 function warmFiles(urls, front = false) {
-  const fresh = urls.filter((u) => u && !files.has(u) && !warmQueue.includes(u));
-  front ? warmQueue.unshift(...fresh) : warmQueue.push(...fresh);
+  const fresh = urls.filter((u) => u && !files.has(u));
+  if (front) {                                   // already queued further back: move it up
+    for (const u of fresh) { const at = warmQueue.indexOf(u); if (at >= 0) warmQueue.splice(at, 1); }
+    warmQueue.unshift(...fresh);
+  } else warmQueue.push(...fresh.filter((u) => !warmQueue.includes(u)));
   pumpWarm();
 }
 function pumpWarm() {
@@ -236,6 +265,8 @@ const stopOf = (id) => route.findIndex((r) => r.id === id);
 const stopName = (i) => (i === last ? "Whole home" : views[route[i].id].title);
 // rendered glides: segment k runs from route stop k to stop k + 1
 const glide = new GlidePlayer($("[data-glide]"), glideMeta, frameSet);
+glide.paused = () => asked > 0;   // glide frames wait while a room or light you asked for loads
+glide.signal = () => bg.signal;
 const glideVariant = () => `${state.mode}_${state.finish}`;
 glide.onLoad(() => { if (walk.hop?.glide) update(); });   // frames arriving mid-walk sharpen it at once
 const glideFor = (k) => !reduceMotion && glideMeta && k >= 0 && k < (glideMeta.segments?.length || 0)
@@ -1056,11 +1087,17 @@ async function loadFilm() {
   // waits on a JPEG decode
   const imgs = new Array(meta.count).fill(null);
   const load = async (i) => {
-    try {
-      const blob = await fetch(tpl.replace("{n}", String(i + 1).padStart(3, "0")) + ver).then((r) => r.blob());
-      imgs[i] = await createImageBitmap(blob);
-      if (i === 0) draw(0);
-    } catch { /* missing frame: the nearest decoded one is drawn instead */ }
+    for (let tries = 0; tries < 4; tries++) {
+      try {
+        while (asked) await new Promise((r) => setTimeout(r, 120));   // a room you asked for goes first
+        const r = await fetch(tpl.replace("{n}", String(i + 1).padStart(3, "0")) + ver, { priority: i ? "low" : "high", signal: bg.signal });
+        imgs[i] = await createImageBitmap(await r.blob());
+        if (i === 0) draw(0);
+        return;
+      } catch (err) {
+        if (err?.name !== "AbortError") return;   // missing frame: the nearest decoded one is drawn instead
+      }
+    }
   };
   // coarse to fine: every 8th frame first, then every 4th, 2nd and the rest, so the whole move
   // is usable within seconds on a slow link and only gets smoother as the rest arrive

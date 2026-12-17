@@ -86,14 +86,17 @@ export class GlidePlayer {
     return null;
   }
 
+  // the page can hold background loading while the visitor waits for something they asked for
+  paused() { return false; }
+
   _pump() {
-    if (!this.variant) return;
-    while (this.inflight.size < FETCHERS) {
+    if (!this.variant || this.paused()) return;
+    while (this.inflight.size < FETCHERS && !this.paused()) {
       const job = this._next();
       if (!job) return;
       const [k, i] = job, key = `${k}:${i}`, variant = this.variant, set = this.set;
       this.inflight.add(key);
-      fetch(this.url(k, i)).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status)))).then((b) => {
+      fetch(this.url(k, i), { priority: "low", signal: this.signal?.() }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status)))).then((b) => {
         if (variant !== this.variant || set !== this.set) return;
         this.blobs.set(key, b);
         if (this.pinned.has(key) || this._nearHead(k, i)) this._decodeAround();
