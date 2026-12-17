@@ -91,10 +91,24 @@ export class PanoViewer {
   // one per frame, and only while nothing is moving: an upload of a 4k image takes tens of
   // milliseconds on a phone, which shows as a hitch in a walk. A walk that arrives in a room
   // still waiting for its upload calls hurry(), and holds its last (identical) frame meanwhile.
-  async fetch(entryA, entryB) {
-    const [A, B] = await Promise.all([this._decode(this.pickSize(entryA)), this._decode(this.pickSize(entryB))]);
+  async fetch(entryA, entryB, size = null) {
+    const pick = (e) => (size && e[size]) || this.pickSize(e);
+    const [A, B] = await Promise.all([this._decode(pick(entryA)), this._decode(pick(entryB))]);
     await Promise.all([this._upload(A), this._upload(B)]);
     return { A, B };
+  }
+  // A room first shown from its 2k files gets its full-size pictures swapped into the same
+  // textures once they arrive: the same view, only sharper, with no second fade or walk.
+  async sharpen(tex, entryA, entryB) {
+    const big = (e) => this.pickSize(e);
+    if (big(entryA) === entryA["2k"]) return;
+    const bitmap = async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status} ${url}`);
+      return createImageBitmap(await r.blob(), { imageOrientation: "flipY" });
+    };
+    const [a, b] = await Promise.all([bitmap(big(entryA)), bitmap(big(entryB))]);
+    await Promise.all([[tex.A, a], [tex.B, b]].map(([t, bm]) => new Promise((res) => this.uploads.push({ t, res, swap: bm }))));
   }
 
   async _decode(url) {
@@ -109,6 +123,7 @@ export class PanoViewer {
     } else {
       t = await this.loader.loadAsync(url);
     }
+    t.addEventListener("dispose", () => (t.gone = true));   // a later sharpen skips a freed texture
     t.colorSpace = THREE.NoColorSpace;
     t.generateMipmaps = false;
     t.minFilter = THREE.LinearFilter;
@@ -320,7 +335,11 @@ export class PanoViewer {
   _tick() {
     if (this.uploads.length && (this.urgent || performance.now() >= this.quietAt)) {
       const job = this.uploads.shift();
-      this.renderer.initTexture(job.t); job.res();
+      if (job.swap) {                              // a sharper picture for a texture already in use
+        if (job.t.gone) job.swap.close?.();
+        else { const old = job.t.image; job.t.image = job.swap; job.t.needsUpdate = true; this.renderer.initTexture(job.t); old?.close?.(); this.dirty = true; }
+      } else this.renderer.initTexture(job.t);
+      job.res();
       if (!this.uploads.length) this.urgent = false;
     }
     if (Math.abs(this.vel) > 1e-5) { this.u += this.vel; this.vel *= 0.82; this.dirty = true; }

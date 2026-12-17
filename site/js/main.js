@@ -1,8 +1,8 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612172338";
-import { createPlan } from "./plan.js?v=202612172338";
-import { GlidePlayer } from "./glide.js?v=202612172338";
-import { mountOrb } from "./orb.js?v=202612172338";
-import { concept, finishes, views, products } from "./config.js?v=202612172338";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180009";
+import { createPlan } from "./plan.js?v=202612180009";
+import { GlidePlayer } from "./glide.js?v=202612180009";
+import { mountOrb } from "./orb.js?v=202612180009";
+import { concept, finishes, views, products } from "./config.js?v=202612180009";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -29,11 +29,9 @@ $$("[data-open-contact]").forEach((b) => b.addEventListener("click", () => conta
 contact.addEventListener("click", (e) => { if (e.target === contact) contact.close(); });
 
 // ---------------------------------------------------------------- state
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
-};
-const state = { cam: "living", finish: store.get("finish") === "B" ? "B" : "A", mode: "day" };
+// every visit opens in walnut by day: the intro film is rendered that way, so the film hands over
+// to an identical 360 picture (a remembered white-oak choice would show as a jump)
+const state = { cam: "living", finish: "A", mode: "day" };
 const hasNight = Object.values(panos).every((p) => p.night && p.night.A["2k"]);
 const pano = (id, mode = state.mode) => panos[id][mode] || panos[id].day;
 
@@ -130,17 +128,62 @@ function status(text, canRetry = false) {
 // The walkthrough keeps the rooms around the current one decoded on the GPU, so a step can
 // start the moment the scroll does. Everything else is freed.
 const cache = new Map();   // "id:mode" -> { p: Promise, tex }
+// files already downloaded (by the warm-up below): those decode straight from the browser cache
+const warm = new Set();
 function texFor(id, mode = state.mode) {
   const key = `${id}:${mode}`;
   let e = cache.get(key);
   if (!e) {
     if (!viewer.textures.A) viewer.hurry();     // the very first room: nothing to show until it is up
     e = { tex: null };
-    e.p = viewer.fetch(pano(id, mode).A, pano(id, mode).B)
-      .then((t) => (e.tex = t), (err) => { cache.delete(key); throw err; });
+    const { A, B } = pano(id, mode);
+    // full-size files not downloaded yet: show the 2k pair now (a quarter of the bytes) and
+    // swap the full-size pictures in when they arrive
+    const quick = viewer.pickSize(A) !== A["2k"] && !(warm.has(viewer.pickSize(A)) && warm.has(viewer.pickSize(B)));
+    e.p = viewer.fetch(A, B, quick ? "2k" : null)
+      .then((t) => {
+        e.tex = t;
+        if (quick) viewer.sharpen(t, A, B).then(() => { warm.add(viewer.pickSize(A)); warm.add(viewer.pickSize(B)); }, () => {});
+        return t;
+      }, (err) => { cache.delete(key); throw err; });
     cache.set(key, e);
   }
   return e.p;
+}
+// Once the first room is up, every room's files are downloaded quietly in the background,
+// nearest first: the other light for this room (so day/night is instant), then the 2k files of
+// every room, then the full-size ones. A click anywhere then only decodes, it never waits on the
+// network. Data-saver connections get the 2k files only.
+const warmQueue = [];
+let warming = 0;
+function warmFiles(urls, front = false) {
+  const fresh = urls.filter((u) => u && !warm.has(u) && !warmQueue.includes(u));
+  front ? warmQueue.unshift(...fresh) : warmQueue.push(...fresh);
+  pumpWarm();
+}
+function pumpWarm() {
+  while (warming < 2 && warmQueue.length) {
+    const url = warmQueue.shift();
+    warming++;
+    fetch(url, { priority: "low" }).then((r) => r.ok && r.blob()).then(() => warm.add(url), () => {})
+      .finally(() => { warming--; pumpWarm(); });
+  }
+}
+function warmEverything() {
+  const lite = navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || "");
+  const ids = route.map((r) => r.id).filter((id) => panos[id]);
+  const files = (mode, size) => ids.flatMap((id) => ["A", "B"].map((f) => (panos[id][mode] || panos[id].day)[f][size]));
+  const other = state.mode === "day" ? "night" : "day";
+  warmFiles([...files(state.mode, "2k"), ...(hasNight ? files(other, "2k") : [])]);
+  if (lite) return;
+  const big = (mode) => ids.flatMap((id) => ["A", "B"].map((f) => viewer.pickSize((panos[id][mode] || panos[id].day)[f])));
+  warmFiles([...big(state.mode), ...(hasNight ? big(other) : [])]);
+}
+// this room's other light first, so the day/night switch has its pictures waiting
+function warmOtherLight(id) {
+  if (!hasNight) return;
+  const other = pano(id, state.mode === "day" ? "night" : "day");
+  warmFiles([other.A["2k"], other.B["2k"], viewer.pickSize(other.A), viewer.pickSize(other.B)], true);
 }
 const texNow = (id, mode = state.mode) => cache.get(`${id}:${mode}`)?.tex || null;
 function prune(keepIds) {
@@ -217,12 +260,14 @@ function settleRoom(id) {
   if (i >= 0 && walk.at !== last) walk.at = i;
   updateWalkUI();
   prefetchAround(walk.at);
+  warmOtherLight(id);
 }
 
 // direct walk from a doorway marker, the plan or a key: the scroll position follows along
 async function goTo(id, keepU = null) {
   if (busy || walk.hop || (id === state.cam && viewer.textures.A && walk.at !== last)) return;
   busy = true;
+  viewer.hurry();                                 // the room you asked for goes to the GPU at once
   const veil = viewer.uniforms.veil;
   const slow = setTimeout(() => status(`Loading ${views[id].title.toLowerCase()}`), 350);
   let tex;
@@ -860,7 +905,6 @@ function tween(obj, key, to, dur) {
 // ---------------------------------------------------------------- finish switch
 function setFinish(f, animate = true) {
   state.finish = f;
-  store.set("finish", f);
   document.documentElement.dataset.finish = f;
   $$("[data-finish-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.finishBtn === f)));
   if (typeof placeTrack === "function") placeTrack();
@@ -905,6 +949,7 @@ modeSwitch.addEventListener("click", async () => {
   modeBusy = true;
   const next = state.mode === "day" ? "night" : "day";
   modeSwitch.setAttribute("aria-checked", String(next === "night"));
+  viewer.hurry();
   try {
     const tex = await texFor(state.cam, next);
     state.mode = next;
@@ -997,7 +1042,12 @@ async function loadFilm() {
       if (i === 0) draw(0);
     } catch { /* missing frame: the nearest decoded one is drawn instead */ }
   };
-  (async () => { await load(0); for (let i = 1; i < meta.count; i += 4) await Promise.all([0, 1, 2, 3].map((k) => i + k < meta.count && load(i + k))); })();
+  // coarse to fine: every 8th frame first, then every 4th, 2nd and the rest, so the whole move
+  // is usable within seconds on a slow link and only gets smoother as the rest arrive
+  const order = [];
+  for (const step of [8, 4, 2, 1]) for (let i = 0; i < meta.count; i += step) if (!order.includes(i)) order.push(i);
+  if (!order.includes(meta.count - 1)) order.splice(1, 0, meta.count - 1);
+  (async () => { await load(0); const rest = order.filter((i) => i); for (let j = 0; j < rest.length; j += 4) await Promise.all(rest.slice(j, j + 4).map(load)); })();
   const canvas = $("[data-intro-film]"), ctx = canvas.getContext("2d");
   let last = -1;
   const size = () => {
@@ -1005,15 +1055,27 @@ async function loadFilm() {
     canvas.width = Math.round(canvas.clientWidth * dpr); canvas.height = Math.round(canvas.clientHeight * dpr);
     const i = last; last = -1; if (i >= 0) draw(i);
   };
-  function draw(i) {
-    let k = Math.max(0, Math.min(meta.count - 1, i));
-    while (k > 0 && !imgs[k]) k--;                 // nearest frame already decoded
-    const im = imgs[k];
-    if (!im || k === last) return;
-    last = k;
+  // f is fractional: between two frames the next one is faded in by the fraction, so the camera
+  // moves continuously instead of jumping from picture to picture (as the room glides do)
+  const put = (im, alpha) => {
     const cw = canvas.width, ch = canvas.height, s = Math.max(cw / im.width, ch / im.height);
     const w = im.width * s, h = im.height * s;
+    ctx.globalAlpha = alpha;
     ctx.drawImage(im, (cw - w) / 2, (ch - h) / 2, w, h);
+  };
+  function draw(f) {
+    f = Math.max(0, Math.min(meta.count - 1, f));
+    let k = Math.floor(f);
+    while (k > 0 && !imgs[k]) k--;                 // nearest frame already decoded
+    if (!imgs[k]) return;
+    const next = imgs[k + 1] && k === Math.floor(f) ? imgs[k + 1] : null;
+    const t = next ? Math.round((f - k) * 24) / 24 : 0;   // 24 blend steps per frame
+    const key = k + t;
+    if (key === last) return;
+    last = key;
+    put(imgs[k], 1);
+    if (t > 0) put(next, t);
+    ctx.globalAlpha = 1;
   }
   addEventListener("resize", size); size();
   return { count: meta.count, draw };
@@ -1091,10 +1153,12 @@ async function intro() {
     tl.to(["[data-intro-film]", ".intro-scrim"], { autoAlpha: 1, duration: 0.4 }, 2.7)
       .to(".intro-plan", { autoAlpha: 0, duration: 0.4 }, 2.7)
       .to(steps[2], { autoAlpha: 1, y: 0, duration: 0.3 }, 2.9)
-      .to(play, { f: film.count - 1, duration: 2.4, ease: "none", onUpdate: () => film.draw(Math.round(play.f)) }, 3.1)
+      .to(play, { f: film.count - 1, duration: 2.4, ease: "none", onUpdate: () => { film.draw(play.f); alignStart(); } }, 3.1)
       .to([steps[2], ".intro-scrim"], { autoAlpha: 0, duration: 0.3 }, 4.7)
-      .to(".intro-stage", { autoAlpha: 0, duration: 0.4 }, 5.5)
-      .to({}, { duration: 0.1 }, 5.9);
+      // no fade out: the film holds its last frame (the living room's opening view, which the
+      // 360 underneath is aligned to) until the tour is fully in place, then the 360 takes over
+      // in one frame (html.in-tour), so the hand-off is one continuous picture
+      .to({}, { duration: 0.5 }, 5.5);
   } else {
     tl.to(steps[2], { autoAlpha: 1, y: 0, duration: 0.3 }, 2.8)
       .to(introPlan.labels, { autoAlpha: 0, duration: 0.3 }, 3.0)
@@ -1104,6 +1168,16 @@ async function intro() {
   ScrollTrigger.refresh();
   syncTourMode();
   openFromLink();
+}
+// The film ends on exactly the living room's opening view (same spot, direction, tilt and field
+// of view). While it plays, the 360 waiting underneath is put back on that view, however it was
+// left last time, so the hand-off from film to 360 shows one continuous picture, never a fade
+// between two different ones.
+function alignStart() {
+  if (stepper.on || walk.hop || walk.ticking || busy || state.cam !== "living" || walk.at !== 0) return;
+  if (Math.abs(viewer.u - views.living.u) < 1e-4 && Math.abs(viewer.v - 0.5) < 1e-4 && viewer.fov === 60 && viewer.zoom === 1) return;
+  viewer.zoom = 1; viewer.zoomTo(60);
+  viewer.look(views.living.u, 0.5);
 }
 // a shared link to a room (#walk-in-wardrobe) skips the film and opens the tour there
 function openFromLink() {
@@ -1125,5 +1199,6 @@ function syncTourMode() {
 setFinish(state.finish, false);
 await goTo("living");
 window.gsap ? intro() : window.addEventListener("load", intro);
+setTimeout(warmEverything, 2500);   // after the first room and the film's first frames are in
 document.documentElement.classList.add("is-ready");
-if (new URLSearchParams(location.search).has("debug")) window.__tour = { viewer, goTo, state, walk, cache, scrollToStop, update, stepBy, stepper };
+if (new URLSearchParams(location.search).has("debug")) window.__tour = { viewer, goTo, state, walk, cache, scrollToStop, update, stepBy, stepper, warm, warmQueue };

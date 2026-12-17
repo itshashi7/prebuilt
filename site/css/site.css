@@ -817,3 +817,12 @@ html[data-finish="A"] .finale-view img[data-overview="B"], html[data-finish="B"]
 
 /* in the tour the intro's screen (pinned above it) is gone, whatever its scrubbed fade reached */
 html.in-tour .intro-stage { visibility: hidden !important; }
+
+/* The intro's later steps and the plan's labels are revealed by scroll (main.js intro). Until that
+   script has run they stay hidden, so a slow first load never shows every step at once. Only
+   with scripts on (html.js, set in the head): without them the first step and the plan still show. */
+html.js .intro-line[data-step="2"], html.js .intro-line[data-step="3"] { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  html.js .intro-plan :is(.plan-labels, .plan-rooms, .plan-cams, .plan-detail) { opacity: 0; visibility: hidden; }
+  html.js .intro-plan .plan-wall { stroke-dasharray: 1; stroke-dashoffset: 1; }
+}
