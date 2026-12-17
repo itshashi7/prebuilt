@@ -1,0 +1,4 @@
+{
+  "ignoreRules": ["glass-everywhere"],
+  "ignorePaths": ["vendor"]
+}

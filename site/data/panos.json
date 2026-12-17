@@ -1,0 +1,156 @@
+{
+ "living": {
+  "day": {
+   "A": {
+    "2k": "assets/pano/living_A_2k.jpg",
+    "4k": "assets/pano/living_A_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/living_B_2k.jpg",
+    "4k": "assets/pano/living_B_4k.jpg"
+   }
+  },
+  "night": {
+   "A": {
+    "2k": "assets/pano/living_A_night_2k.jpg",
+    "4k": "assets/pano/living_A_night_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/living_B_night_2k.jpg",
+    "4k": "assets/pano/living_B_night_4k.jpg"
+   }
+  }
+ },
+ "dining": {
+  "day": {
+   "A": {
+    "2k": "assets/pano/dining_A_2k.jpg",
+    "4k": "assets/pano/dining_A_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/dining_B_2k.jpg",
+    "4k": "assets/pano/dining_B_4k.jpg"
+   }
+  },
+  "night": {
+   "A": {
+    "2k": "assets/pano/dining_A_night_2k.jpg",
+    "4k": "assets/pano/dining_A_night_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/dining_B_night_2k.jpg",
+    "4k": "assets/pano/dining_B_night_4k.jpg"
+   }
+  }
+ },
+ "kitchen": {
+  "day": {
+   "A": {
+    "2k": "assets/pano/kitchen_A_2k.jpg",
+    "4k": "assets/pano/kitchen_A_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/kitchen_B_2k.jpg",
+    "4k": "assets/pano/kitchen_B_4k.jpg"
+   }
+  },
+  "night": {
+   "A": {
+    "2k": "assets/pano/kitchen_A_night_2k.jpg",
+    "4k": "assets/pano/kitchen_A_night_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/kitchen_B_night_2k.jpg",
+    "4k": "assets/pano/kitchen_B_night_4k.jpg"
+   }
+  }
+ },
+ "staircase": {
+  "day": {
+   "A": {
+    "2k": "assets/pano/staircase_A_2k.jpg",
+    "4k": "assets/pano/staircase_A_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/staircase_B_2k.jpg",
+    "4k": "assets/pano/staircase_B_4k.jpg"
+   }
+  },
+  "night": {
+   "A": {
+    "2k": "assets/pano/staircase_A_night_2k.jpg",
+    "4k": "assets/pano/staircase_A_night_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/staircase_B_night_2k.jpg",
+    "4k": "assets/pano/staircase_B_night_4k.jpg"
+   }
+  }
+ },
+ "bedroom": {
+  "day": {
+   "A": {
+    "2k": "assets/pano/bedroom_A_2k.jpg",
+    "4k": "assets/pano/bedroom_A_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/bedroom_B_2k.jpg",
+    "4k": "assets/pano/bedroom_B_4k.jpg"
+   }
+  },
+  "night": {
+   "A": {
+    "2k": "assets/pano/bedroom_A_night_2k.jpg",
+    "4k": "assets/pano/bedroom_A_night_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/bedroom_B_night_2k.jpg",
+    "4k": "assets/pano/bedroom_B_night_4k.jpg"
+   }
+  }
+ },
+ "dressing": {
+  "day": {
+   "A": {
+    "2k": "assets/pano/dressing_A_2k.jpg",
+    "4k": "assets/pano/dressing_A_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/dressing_B_2k.jpg",
+    "4k": "assets/pano/dressing_B_4k.jpg"
+   }
+  },
+  "night": {
+   "A": {
+    "2k": "assets/pano/dressing_A_night_2k.jpg",
+    "4k": "assets/pano/dressing_A_night_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/dressing_B_night_2k.jpg",
+    "4k": "assets/pano/dressing_B_night_4k.jpg"
+   }
+  }
+ },
+ "bathroom": {
+  "day": {
+   "A": {
+    "2k": "assets/pano/bathroom_A_2k.jpg",
+    "4k": "assets/pano/bathroom_A_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/bathroom_B_2k.jpg",
+    "4k": "assets/pano/bathroom_B_4k.jpg"
+   }
+  },
+  "night": {
+   "A": {
+    "2k": "assets/pano/bathroom_A_night_2k.jpg",
+    "4k": "assets/pano/bathroom_A_night_4k.jpg"
+   },
+   "B": {
+    "2k": "assets/pano/bathroom_B_night_2k.jpg",
+    "4k": "assets/pano/bathroom_B_night_4k.jpg"
+   }
+  }
+ }
+}

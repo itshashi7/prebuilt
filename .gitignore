@@ -1,0 +1,8 @@
+# heavy, re-downloadable or regenerable files
+assets/polyhaven/
+renders/test/
+blender/*.blend1
+__pycache__/
+# rendered masters (regenerable from blender/*.py) and the built scene (built by build_apartment.py)
+renders/
+blender/*.blend

@@ -1,0 +1,817 @@
+@font-face { font-family: "Switzer"; src: url(../fonts/switzer-300.woff2) format("woff2"); font-weight: 300; font-display: swap; }
+@font-face { font-family: "Switzer"; src: url(../fonts/switzer-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Switzer"; src: url(../fonts/switzer-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Switzer"; src: url(../fonts/switzer-600.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+
+:root {
+  /* the lightbox */
+  --graphite: #22252a;
+  --graphite-2: #2c3036;
+  --glass: rgba(30, 33, 38, 0.74);
+  --solid: rgba(32, 35, 40, 0.92);
+  --line: rgba(236, 233, 228, 0.14);
+  /* text */
+  --plaster: #ece9e4;
+  --mist: #a3a7ab;
+  /* finish metals: the accent is whichever finish is on show */
+  --brass: #c9a46a;
+  --oak: #d8c6a5;
+  --accent: var(--brass);
+
+  --r-panel: 16px;
+  --r-chip: 10px;
+  --pad: clamp(16px, 2.4vw, 36px);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --step--1: clamp(0.8rem, 0.76rem + 0.2vw, 0.9rem);
+  --step-0: clamp(0.95rem, 0.9rem + 0.25vw, 1.08rem);
+  --step-1: clamp(1.15rem, 1.05rem + 0.5vw, 1.4rem);
+  --step-3: clamp(1.8rem, 1.3rem + 2.4vw, 3.3rem);
+  --step-4: clamp(2.3rem, 1.4rem + 4vw, 5rem);
+}
+html[data-finish="B"] { --accent: var(--oak); }
+
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  background: var(--graphite);
+  color: var(--plaster);
+  font-family: "Switzer", system-ui, sans-serif;
+  --unused-stretch: 100%;
+  font-size: 100%;
+  line-height: 1.5;
+}
+body { margin: 0; min-height: 100svh; background: var(--graphite); }
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; color: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; cursor: pointer; }
+a { color: inherit; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------------------------------------------------------------- brand bar */
+.brandbar {
+  position: fixed; inset: 0 0 auto 0; z-index: 30;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) var(--pad) 14px;
+  pointer-events: none;
+}
+.brandbar > * { pointer-events: auto; }
+/* a soft shade under the bar, so the name stays readable over the bright frames of the film and
+   the 360 views (it only darkens imagery; on the graphite intro it is invisible) */
+.brandbar::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: calc(100% + 44px); z-index: -1; pointer-events: none;
+  background: linear-gradient(rgba(16, 18, 21, 0.5), rgba(16, 18, 21, 0.22) 55%, rgba(16, 18, 21, 0));
+}
+.brandbar { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
+.brand { --unused-stretch: 118%; font-weight: 500; letter-spacing: 0.01em; font-size: var(--step-0); }
+.text-button {
+  background: none; border: 0; padding: 8px 2px; font-size: var(--step-0);
+  border-bottom: 1px solid var(--line); transition: border-color 160ms var(--ease-out);
+}
+.text-button:active { opacity: 0.7; }
+
+/* ---------------------------------------------------------------- intro */
+#intro { height: 600svh; position: relative; }
+.intro-stage {
+  position: sticky; top: 0; z-index: 2; height: 100svh; overflow: hidden; background: var(--graphite);
+  display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); align-items: center;
+  gap: clamp(16px, 4vw, 72px); padding: 96px var(--pad) 64px;
+}
+.intro-film, .intro-scrim { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; visibility: hidden; pointer-events: none; }
+.intro-scrim { background: linear-gradient(90deg, rgba(28, 31, 35, 0.78), rgba(28, 31, 35, 0.35) 45%, transparent 70%); }
+.intro-copy { position: relative; z-index: 1; min-height: 14em; align-self: center; }
+.intro-line { position: absolute; inset: 0 0 auto 0; }
+.intro-line h1, .intro-line h2 {
+  font-size: clamp(2.1rem, 1.1rem + 2.7vw, 4.2rem); font-weight: 300; --unused-stretch: 106%; max-width: 16ch;
+  line-height: 1.02; letter-spacing: -0.02em; margin-bottom: 0.5em;
+}
+.intro-line h2 { font-size: clamp(1.9rem, 1.1rem + 2.2vw, 3.5rem); }
+.intro-line p { color: var(--mist); font-size: var(--step-1); max-width: 34ch; line-height: 1.5; }
+.intro-plan { width: 100%; height: 100%; display: grid; place-items: center; }
+.scroll-cue {
+  position: absolute; left: var(--pad); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  font-size: var(--step--1); color: var(--mist);
+  padding-left: 22px; background: linear-gradient(var(--accent), var(--accent)) left center / 12px 1px no-repeat;
+}
+
+/* ---------------------------------------------------------------- plan (drawn from layout.json) */
+.plan { width: 100%; height: auto; max-height: 82svh; overflow: visible; }
+.plan-room { fill: rgba(236, 233, 228, 0.035); transition: fill 200ms var(--ease-out); }
+.plan-room.is-active { fill: rgba(236, 233, 228, 0.11); }
+.plan-wall { stroke: var(--plaster); stroke-linecap: square; fill: none; }
+.plan-glass { stroke: var(--plaster); stroke-width: 3; opacity: 0.5; }
+.plan-door, .plan-swing { stroke: var(--plaster); stroke-width: 2.5; fill: none; opacity: 0.55; }
+.plan-swing { stroke-dasharray: 4 6; }
+.plan-overhead { stroke: var(--plaster); stroke-width: 2.5; stroke-dasharray: 14 10; opacity: 0.4; }
+.plan-tread { stroke: var(--plaster); stroke-width: 2; opacity: 0.5; }
+.plan-landing { fill: rgba(236, 233, 228, 0.07); }
+.plan-label { fill: var(--plaster); font-size: 34px; --unused-stretch: 110%; font-weight: 400; text-anchor: middle; }
+.plan-label--narrow { font-size: 28px; }
+.plan-area { fill: var(--mist); font-size: 26px; text-anchor: middle; }
+.plan-cam-dot { fill: var(--accent); }
+.plan-cam-hit { fill: transparent; }
+.plan-cone { fill: var(--accent); opacity: 0; transition: opacity 200ms var(--ease-out); }
+.plan-cam.is-active .plan-cone { opacity: 0.32; }
+.plan-cam:not(.is-active) .plan-cam-dot { fill: var(--plaster); opacity: 0.6; }
+.plan--mini .plan-cam { cursor: pointer; }
+.plan--mini .plan-room { cursor: pointer; }
+.plan--mini .plan-wall { stroke: var(--plaster); }
+
+/* ---------------------------------------------------------------- tour */
+/* the tour sits under the last screen of the intro, so the film's final frame dissolves into the live view */
+#tour { position: relative; z-index: 1; margin-top: -100svh; height: 100svh; overflow: hidden; background: var(--graphite); }
+#tour::before, #tour::after {
+  content: ""; position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none;
+}
+#tour::before { top: 0; height: 34%; background: linear-gradient(rgba(20, 22, 26, 0.62), rgba(20, 22, 26, 0.28) 45%, transparent); }
+#tour::after { bottom: 0; height: 30%; background: linear-gradient(transparent, rgba(20, 22, 26, 0.5)); }
+.pano { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.pano:active { cursor: grabbing; }
+
+.hotspots { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.hotspot {
+  position: absolute; left: 0; top: 0; pointer-events: auto;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  margin: -22px 0 0 -60px; width: 120px; background: none; border: 0; padding: 0;
+  transition: opacity 180ms var(--ease-out);
+}
+.hotspot.is-hidden { opacity: 0; pointer-events: none; }
+.hotspot-ring {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 2px solid var(--plaster); background: rgba(34, 37, 42, 0.45);
+  box-shadow: 0 0 0 6px rgba(236, 233, 228, 0.12);
+  position: relative; transition: transform 140ms var(--ease-out), background 140ms;
+}
+.hotspot-ring::after {
+  content: ""; position: absolute; inset: 13px; border-radius: 50%; background: var(--accent);
+}
+.hotspot-label {
+  font-size: var(--step--1); font-weight: 500; padding: 4px 10px; border-radius: 999px;
+  background: var(--solid); white-space: nowrap;
+}
+.hotspot:active .hotspot-ring { transform: scale(0.92); }
+
+.tour-top {
+  position: absolute; z-index: 5; inset: 0 0 auto 0;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+  padding: calc(env(safe-area-inset-top, 0px) + 72px) var(--pad) 0; pointer-events: none;
+}
+.tour-top > * { pointer-events: auto; }
+.room-title h2 {
+  font-size: var(--step-3); font-weight: 300; --unused-stretch: 118%; line-height: 1.02; letter-spacing: -0.015em;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
+}
+.room-title p { color: var(--plaster); opacity: 0.85; font-size: var(--step-0); margin-top: 6px; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5); }
+
+.pill {
+  border: 1px solid var(--line); background: var(--solid); border-radius: 999px;
+  padding: 10px 18px; font-size: var(--step-0); font-weight: 500;
+  transition: transform 120ms var(--ease-out), border-color 160ms;
+}
+.pill:active { transform: scale(0.97); }
+.pill[aria-expanded="true"] { border-color: var(--accent); }
+
+.tour-bottom {
+  position: absolute; z-index: 5; inset: auto 0 0 0;
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
+  padding: 0 var(--pad) calc(env(safe-area-inset-bottom, 0px) + var(--pad)); pointer-events: none;
+}
+.tour-bottom > * { pointer-events: auto; }
+
+.plan-card {
+  width: clamp(200px, 22vw, 340px); background: var(--solid); border: 1px solid var(--line);
+  border-radius: var(--r-panel); padding: 12px;
+}
+.plan-toggle { display: none; }
+
+.finish-switch { border: 0; margin: 0; padding: 0; display: flex; gap: 10px; }
+.finish-switch legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.finish-option {
+  display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 0; row-gap: 8px;
+  align-items: center; justify-items: start; text-align: left;
+  background: var(--solid); border: 1px solid var(--line); border-radius: var(--r-panel);
+  padding: 10px 14px 10px 10px;
+  transition: transform 120ms var(--ease-out), border-color 200ms var(--ease-out), opacity 200ms;
+  opacity: 0.78;
+}
+.finish-option:active { transform: scale(0.97); }
+.finish-option[aria-pressed="true"] { border-color: var(--accent); opacity: 1; box-shadow: inset 0 0 0 1px var(--accent); }
+.chip {
+  grid-row: 1; grid-column: 1; width: 58px; height: 58px; border-radius: var(--r-chip);
+  background-size: cover; background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.disc {
+  grid-row: 1; grid-column: 2; width: 30px; height: 30px; border-radius: 50%; margin-left: -12px; align-self: end;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.disc--brass { background: radial-gradient(circle at 32% 28%, #f3dcae, #c9a46a 45%, #8e6c3c 100%); }
+.disc--black { background: radial-gradient(circle at 32% 28%, #5a5a5a, #1c1c1c 50%, #0d0d0d 100%); border: 1px solid rgba(255, 255, 255, 0.12); }
+.finish-name { grid-row: 2; grid-column: 1 / span 2; font-size: var(--step--1); font-weight: 500; max-width: 15ch; line-height: 1.25; }
+
+.drag-hint {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 4;
+  padding: 10px 18px; border-radius: 999px; background: var(--solid); font-size: var(--step-0);
+  transition: opacity 400ms var(--ease-out); pointer-events: none;
+}
+.drag-hint.is-gone { opacity: 0; }
+.tour-status {
+  position: absolute; left: 50%; bottom: 46%; translate: -50% 0; z-index: 6; display: flex; gap: 12px; align-items: center;
+  padding: 10px 16px; border-radius: 999px; background: var(--solid); font-size: var(--step-0);
+}
+.tour-status[hidden] { display: none; }
+.tour-status .button { min-height: 36px; padding: 0 14px; }
+.skip-intro {
+  position: absolute; right: var(--pad); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  font-size: var(--step--1); color: var(--plaster); text-decoration: none; padding: 8px 2px; border-bottom: 1px solid var(--line);
+}
+
+/* products */
+.products {
+  position: absolute; z-index: 8; top: calc(env(safe-area-inset-top, 0px) + 120px); right: var(--pad);
+  width: min(400px, calc(100% - 2 * var(--pad))); max-height: calc(100% - 300px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-panel);
+  padding: 18px 20px 20px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.products[hidden] { display: none; }
+.products-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.products-head h3 { font-size: var(--step-1); font-weight: 400; --unused-stretch: 112%; }
+.products-finish { color: var(--accent); font-size: var(--step--1); margin-top: 4px; }
+.product-list { list-style: none; padding: 0; margin: 14px 0 0; }
+.product-list li { display: grid; gap: 2px; padding: 11px 0; border-top: 1px solid var(--line); }
+.product-name { font-size: var(--step-0); }
+.product-spec { font-size: var(--step--1); color: var(--mist); }
+.products-note { font-size: var(--step--1); color: var(--mist); margin-top: 12px; max-width: 40ch; }
+.icon-button { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: transparent; }
+.icon-button svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.6; fill: none; }
+.icon-button:active { transform: scale(0.95); }
+
+/* contact */
+.contact {
+  width: min(520px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 20px;
+  background: var(--graphite-2); color: var(--plaster); padding: clamp(22px, 4vw, 36px);
+}
+.contact::backdrop { background: rgba(10, 11, 13, 0.6); backdrop-filter: blur(4px); }
+.contact-close { position: absolute; top: 14px; right: 14px; }
+.contact h2 { font-size: var(--step-3); font-weight: 300; --unused-stretch: 112%; line-height: 1.05; max-width: 14ch; letter-spacing: -0.015em; }
+.contact-lede { color: var(--mist); margin-top: 14px; max-width: 40ch; }
+.contact-card { margin-top: 22px; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: grid; gap: 4px; }
+.contact-name { font-size: var(--step-1); --unused-stretch: 110%; }
+.contact-role { color: var(--mist); font-size: var(--step--1); margin-bottom: 8px; }
+.contact-line { text-decoration: none; font-size: var(--step-0); width: fit-content; }
+.contact-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.brand-tag { color: rgba(236, 233, 228, 0.74); font-weight: 400; margin-left: 6px; }
+.about-tag { color: var(--mist); font-size: var(--step--1); margin-bottom: 6px; }
+.about-points { margin: 16px 0 0; padding-left: 1.1em; display: grid; gap: 6px; max-width: 44ch; }
+.about-points li::marker { color: var(--mist); }
+.about .contact-card { margin-top: 20px; }
+.about .contact-role { margin: 0; }
+.about .contact-name { margin-bottom: 4px; }
+.about-note { color: var(--mist); font-size: var(--step--1); margin-top: 16px; max-width: 46ch; }
+.button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 20px;
+  border-radius: 999px; border: 1px solid var(--line); text-decoration: none; font-weight: 500;
+  transition: transform 120ms var(--ease-out);
+}
+.button:active { transform: scale(0.97); }
+.button--primary { background: var(--accent); color: #1d1f22; border-color: transparent; }
+
+@media (hover: hover) and (pointer: fine) {
+  .text-button:hover { border-color: var(--accent); }
+  .pill:hover, .finish-option:hover, .icon-button:hover, .button:hover { border-color: var(--accent); }
+  .finish-option:hover { opacity: 1; }
+  .hotspot:hover .hotspot-ring { transform: scale(1.08); background: rgba(34, 37, 42, 0.55); }
+  .plan--mini .plan-cam:hover .plan-cam-dot { fill: var(--accent); opacity: 1; }
+  .plan--mini .plan-room:hover { fill: rgba(236, 233, 228, 0.09); }
+}
+
+/* phones */
+@media (max-width: 760px) {
+  .intro-stage { grid-template-columns: 1fr; grid-template-rows: auto 1fr; padding-top: 84px; align-items: start; }
+  .intro-copy { min-height: 13.5em; }
+  .intro-plan { align-items: start; }
+  .intro-scrim { background: linear-gradient(rgba(28, 31, 35, 0.82), rgba(28, 31, 35, 0.4) 40%, transparent 65%); }
+  .tour-top { padding-top: calc(env(safe-area-inset-top, 0px) + 66px); flex-direction: column; gap: 12px; }
+  .tour-bottom { flex-direction: column; align-items: stretch; gap: 10px; }
+  .plan-card { position: relative; width: auto; padding: 0; background: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; align-self: flex-start; }
+  .plan-toggle { display: inline-flex; }
+  .plan-mini { display: none; position: absolute; left: 0; bottom: calc(100% + 8px); width: min(84vw, 340px); padding: 10px; background: var(--solid); border: 1px solid var(--line); border-radius: var(--r-panel); }
+  .plan-card.is-open .plan-mini { display: block; }
+  .finish-switch { width: 100%; }
+  .finish-option { flex: 1; grid-template-columns: auto auto 1fr; grid-template-rows: auto; column-gap: 10px; }
+  .finish-name { grid-row: 1; grid-column: 3; }
+  .chip { width: 40px; height: 40px; }
+  .disc { width: 22px; height: 22px; margin-left: -20px; }
+  .products { top: auto; bottom: 0; right: 0; left: 0; width: 100%; max-height: 62dvh; border-radius: 20px 20px 0 0;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* short landscape screens (laptops with browser bars): a smaller plan leaves the room list its space */
+@media (min-width: 761px) and (max-height: 760px) {
+  .plan-card { width: clamp(180px, 17vw, 250px); padding: 9px; }
+}
+
+/* TVs and big screens */
+@media (min-width: 1800px) {
+  html { font-size: 118%; }
+  .plan-card { width: 360px; }
+  .chip { width: 72px; height: 72px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; }
+}
+
+/* ---------------------------------------------------------------- iOS translucent materials
+   Frosted, colour-lifting glass with hairline edges for every label and menu over the 360 view.
+   Solid fallback where blur is unsupported or the viewer asks for reduced transparency. */
+:root {
+  --mat: rgba(44, 44, 48, 0.42);
+  --mat-thick: rgba(30, 30, 34, 0.6);
+  --mat-filter: blur(26px) saturate(1.8);
+  --hairline: rgba(255, 255, 255, 0.16);
+  --separator: rgba(255, 255, 255, 0.12);
+  --label-2: rgba(235, 235, 245, 0.66);
+  --mat-shadow: 0 10px 34px rgba(0, 0, 0, 0.22);
+  --r-sheet: 22px;
+}
+.pill, .hotspot-label, .drag-hint, .tour-status, .plan-card, .plan-mini, .finish-switch, .products, .contact {
+  background: var(--mat);
+  -webkit-backdrop-filter: var(--mat-filter); backdrop-filter: var(--mat-filter);
+  border: 0.5px solid var(--hairline);
+  box-shadow: var(--mat-shadow), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+}
+.products, .contact { background: var(--mat-thick); border-radius: var(--r-sheet); }
+.pill { font-weight: 600; letter-spacing: -0.005em; padding: 10px 18px; }
+.pill[aria-expanded="true"] { background: var(--mat-thick); box-shadow: var(--mat-shadow), inset 0 0 0 1px var(--accent); }
+.hotspot-label { font-weight: 600; padding: 5px 12px; letter-spacing: -0.005em; }
+.hotspot-ring {
+  background: rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(12px) saturate(1.6); backdrop-filter: blur(12px) saturate(1.6);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+.hotspot-ring::after { inset: 14px; }
+.plan-card { border-radius: var(--r-sheet); padding: 10px; }
+
+/* finish switch as an iOS segmented control: one material, a lifted thumb on the selected option */
+.finish-switch { padding: 4px; gap: 4px; border-radius: 20px; }
+.finish-option {
+  background: transparent; border: 0; box-shadow: none; border-radius: 16px; opacity: 0.7;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  transition: background 260ms var(--ease-out), opacity 200ms, transform 120ms var(--ease-out);
+}
+.finish-option[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.17); opacity: 1;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.2), inset 0 0.5px 0 rgba(255, 255, 255, 0.28);
+}
+.finish-name { font-weight: 600; }
+
+/* grouped-list styling inside the product sheet */
+.products-head h3 { font-size: clamp(1.3rem, 1.1rem + 0.6vw, 1.6rem); font-weight: 600; --unused-stretch: 104%; letter-spacing: -0.01em; }
+.product-list li { border-top: 0.5px solid var(--separator); }
+.product-name { font-weight: 500; }
+.product-spec, .products-note, .contact-lede, .contact-role { color: var(--label-2); }
+.icon-button { background: rgba(118, 118, 128, 0.28); border: 0; }
+.contact-card { border-color: var(--separator); }
+
+/* while walking between rooms the hotspots step aside */
+.hotspots { transition: opacity 220ms var(--ease-out); }
+.hotspots.is-moving { opacity: 0; }
+
+@media (hover: hover) and (pointer: fine) {
+  .pill:hover { background: rgba(255, 255, 255, 0.14); border-color: var(--hairline); }
+  .finish-option:hover { border-color: transparent; background: rgba(255, 255, 255, 0.09); }
+  .finish-option[aria-pressed="true"]:hover { background: rgba(255, 255, 255, 0.19); }
+  .icon-button:hover { background: rgba(118, 118, 128, 0.4); }
+}
+
+@media (max-width: 760px) {
+  .plan-card { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; }
+  .plan-mini { background: var(--mat); border: 0.5px solid var(--hairline); border-radius: var(--r-sheet); }
+  .finish-switch { width: 100%; }
+  .products { border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding-top: 24px; border-bottom: 0; }
+  .products::before {          /* sheet grabber */
+    content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px;
+    border-radius: 3px; background: rgba(255, 255, 255, 0.3);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pill, .hotspot-label, .drag-hint, .tour-status, .plan-card, .plan-mini, .finish-switch, .products, .contact, .hotspot-ring {
+    background: rgba(32, 35, 40, 0.96); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .pill, .hotspot-label, .drag-hint, .tour-status, .plan-card, .plan-mini, .finish-switch, .products, .contact {
+    background: rgba(32, 35, 40, 0.94);
+  }
+}
+
+
+/* ---------------------------------------------------------------- refinements: quieter type, dot markers,
+   collapsing finish switch, day/night switch */
+h1, h2, h3 { letter-spacing: -0.022em; }
+.intro-line h1, .intro-line h2, .room-title h2, .contact h2 { font-weight: 300; }
+.brand { font-weight: 500; letter-spacing: -0.01em; }
+
+/* doorway marker: a small frosted dot; the name slides out on hover or keyboard focus */
+.hotspot {
+  width: auto; height: 30px; margin: -15px 0 0 -15px; padding: 0 9px 0 9px;
+  flex-direction: row; gap: 0; align-items: center; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7);
+  border: 0.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22), 0 0 0 5px rgba(255, 255, 255, 0.08);
+  transition: background 260ms var(--ease-out), box-shadow 260ms var(--ease-out), opacity 180ms;
+}
+.hotspot-ring, .hotspot-ring::after { display: none; }
+/* unslop-anything-ignore status-dot: the dot is the doorway button itself */
+.hotspot-dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, 0.6); }
+.hotspot-label {
+  max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; padding: 0; background: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; box-shadow: none;
+  font-size: 0.88rem; font-weight: 500; color: #fff;
+  line-height: 1.6; padding-block: 2px;   /* room for descenders (g, p, y) inside the clipped slide-out */
+  transition: max-width 380ms var(--ease-out), opacity 240ms var(--ease-out), padding 380ms var(--ease-out);
+}
+.hotspot:focus-visible { background: rgba(40, 40, 44, 0.5); }
+.hotspot:focus-visible .hotspot-label { max-width: 180px; opacity: 1; padding-left: 9px; }
+.hotspot:active { transform: none; }
+.hotspot:active .hotspot-dot { transform: scale(0.85); }
+@media (hover: hover) and (pointer: fine) {
+  .hotspot:hover { background: rgba(40, 40, 44, 0.5); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28), 0 0 0 6px rgba(255, 255, 255, 0.1); }
+  .hotspot:hover .hotspot-label { max-width: 180px; opacity: 1; padding-left: 9px; }
+}
+
+/* day / night switch */
+.tour-actions { display: flex; gap: 10px; align-items: center; pointer-events: auto; }
+.mode-switch {
+  position: relative; width: 74px; height: 38px; padding: 0; border-radius: 999px; cursor: pointer;
+  background: var(--mat); -webkit-backdrop-filter: var(--mat-filter); backdrop-filter: var(--mat-filter);
+  border: 0.5px solid var(--hairline); box-shadow: var(--mat-shadow), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+}
+.mode-switch svg { position: absolute; top: 50%; width: 16px; height: 16px; translate: 0 -50%; fill: none; stroke: currentColor; stroke-width: 1.6; opacity: 0.75; transition: opacity 300ms; }
+.mode-switch .sun { left: 11px; } .mode-switch .moon { right: 11px; }
+.mode-knob {
+  position: absolute; top: 4px; left: 4px; width: 30px; height: 30px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: transform 520ms cubic-bezier(0.34, 1.36, 0.5, 1), background 400ms var(--ease-out);
+}
+.mode-switch[aria-checked="true"] .mode-knob { transform: translateX(36px); background: #c9d3ff; }
+.mode-switch[aria-checked="true"] .moon, .mode-switch[aria-checked="false"] .sun { opacity: 0; }
+.mode-switch:disabled { opacity: 0.45; cursor: not-allowed; }
+.mode-switch:active .mode-knob { width: 34px; }
+
+@media (max-width: 760px) {
+  .tour-top { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+  .tour-actions { width: 100%; }
+  .tour-bottom { flex-direction: row; align-items: flex-end; justify-content: space-between; }
+}
+
+/* ---------------------------------------------------------------- phone fit
+   The tour fills exactly what the browser shows right now (dvh), so no strip of page
+   shows above it when the phone's toolbars change size. */
+.intro-stage { height: 100svh; height: 100dvh; }
+#tour { margin-top: -100svh; height: 100svh; margin-top: -100dvh; height: 100dvh; }
+
+@media (max-width: 760px) {
+  /* same arrangement as the laptop: title top left, controls top right on one row */
+  .tour-top { flex-direction: row; flex-wrap: nowrap; align-items: flex-start; gap: 10px;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 54px); }
+  .room-title { min-width: 0; flex: 1; }
+  .room-title h2 { font-size: clamp(1.7rem, 7.4vw, 2.3rem); line-height: 1.05; }
+  .room-title p { font-size: 0.88rem; margin-top: 4px; }
+  .tour-actions { width: auto; flex: none; gap: 8px; }
+  .tour-actions .pill { padding: 9px 14px; font-size: 0.92rem; }
+  .mode-switch { width: 66px; height: 36px; }
+  .mode-knob { width: 28px; height: 28px; }
+  .mode-switch[aria-checked="true"] .mode-knob { transform: translateX(30px); }
+  .mode-switch .sun { left: 9px; } .mode-switch .moon { right: 9px; }
+}
+
+/* touch screens can't hover: show the room name beside every doorway dot */
+@media (hover: none), (pointer: coarse) {
+  .hotspot { background: rgba(40, 40, 44, 0.46); }
+  .hotspot .hotspot-label { max-width: 180px; opacity: 1; padding-left: 8px; font-size: 0.82rem; }
+}
+
+/* ---------------------------------------------------------------- finish switch tokens and tile layout
+   Sizes and motion live in "finish switch (definitive)" below; this only places the swatch,
+   the metal ball on the swatch's corner, and the name beside it. */
+:root { --ios-ease: cubic-bezier(0.32, 0.72, 0, 1); --open-dur: 650ms; }
+.finish-option { box-sizing: border-box; overflow: hidden; white-space: nowrap; }
+.finish-option .chip { grid-row: 1; grid-column: 1; }
+.finish-option .disc { grid-row: 1; grid-column: 1; justify-self: end; align-self: end; }
+.finish-name { grid-row: 1; grid-column: 2; padding-bottom: 2px; }
+
+/* the slide-out only needs horizontal clipping; clip x only so descenders (g, p, y) never get cut */
+.hotspot-label, .hotspot .hotspot-label { overflow: visible; overflow-x: clip; overflow-y: visible; padding-block: 0; line-height: 1.35; }
+.finish-name { overflow-x: clip; overflow-y: visible; }
+
+
+/* ================================================================ finish switch (definitive)
+   Tiles keep one fixed layout and never reflow. Two things animate on one curve:
+   the frosted window's width (pinned right) and the track's slide inside it,
+   so the chosen swatch is what shows when closed. Same motion both ways. */
+.tour-bottom .finish-switch {
+  --open-w: 444px; --tile-h: 68px;
+  position: absolute; right: var(--pad); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--pad));
+  display: block; min-width: 0; margin: 0; padding: 0; gap: 0; overflow: hidden; z-index: 6;
+  width: calc(var(--tile-h) + 8px); height: calc(var(--tile-h) + 8px); border-radius: 20px;
+  transition: width var(--open-dur) var(--ios-ease);
+}
+.tour-bottom .finish-switch.is-open { width: var(--open-w); }
+.finish-track {
+  position: absolute; inset: 0 auto 0 0; width: var(--open-w); display: flex; gap: 4px; padding: 4px; box-sizing: border-box;
+  transform: translateX(0); transition: transform var(--open-dur) var(--ios-ease);
+}
+.finish-switch:not(.is-open) .finish-track { transform: translateX(var(--closed-x, 0px)); }
+.tour-bottom .finish-option,
+.tour-bottom .finish-switch:not(.is-open) .finish-option[aria-pressed="true"],
+.tour-bottom .finish-switch:not(.is-open) .finish-option[aria-pressed="false"] {
+  flex: 1 1 0; width: auto; max-width: none; min-width: 0; height: var(--tile-h);
+  display: grid; grid-template-columns: 52px 1fr; grid-template-rows: 52px; column-gap: 12px; align-items: center;
+  padding: 8px 12px 8px 8px; border-radius: 16px; opacity: 1; pointer-events: auto;
+  transition: background 320ms var(--ios-ease), box-shadow 320ms var(--ios-ease), opacity 360ms var(--ios-ease);
+}
+.tour-bottom .finish-switch:not(.is-open) .finish-option[aria-pressed="false"] { opacity: 0; pointer-events: none; }
+.tour-bottom .finish-switch:not(.is-open) .finish-option[aria-pressed="true"] { background: transparent; box-shadow: none; }
+.tour-bottom .finish-option .chip { width: 52px; height: 52px; }
+.tour-bottom .finish-option .disc { width: 24px; height: 24px; margin: 0; }
+.tour-bottom .finish-name, .tour-bottom .finish-switch:not(.is-open) .finish-name {
+  max-width: none; max-height: none; font-size: 0.9rem; line-height: 1.3; white-space: normal;
+  opacity: 1; transition: opacity 300ms var(--ios-ease) 120ms;
+}
+.tour-bottom .finish-switch:not(.is-open) .finish-name { opacity: 0; transition-delay: 0ms; transition-duration: 160ms; }
+@media (max-width: 760px) {
+  .tour-bottom .finish-switch { --open-w: calc(100vw - 2 * var(--pad)); --tile-h: 60px; }
+  .tour-bottom .finish-option { grid-template-columns: 44px 1fr; grid-template-rows: 44px; column-gap: 12px; }
+  .tour-bottom .finish-option .chip { width: 44px; height: 44px; }
+  .tour-bottom .finish-option .disc { width: 20px; height: 20px; }
+  .tour-bottom .finish-name { font-size: 0.84rem; }
+}
+
+
+/* ================================================================ smooth scroll + performance
+   ScrollSmoother moves #smooth-content with transforms, so the intro stage is pinned by
+   ScrollTrigger instead of position: sticky. Heights use svh: normalized scrolling keeps the
+   phone's toolbars still, so svh is exactly what is visible and nothing jumps. */
+#smooth-wrapper { overflow: hidden; }
+.intro-stage { position: relative; height: 100svh; }
+#tour { margin-top: -100svh; height: 100svh; }
+/* the tour sleeps under the intro: no glass layers to composite while the film scrolls */
+#tour:not(.is-live) .tour-top, #tour:not(.is-live) .tour-bottom,
+#tour:not(.is-live) .hotspots, #tour:not(.is-live) .drag-hint { visibility: hidden; }
+.intro-film { will-change: opacity; }
+
+
+/* closed swatch: chip centred in its window, metal ball tucked into the chip's corner
+   (inside the window's rounded clip, never cut) */
+.tour-bottom .finish-option .disc { translate: 14% 14%; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35); }
+.tour-bottom .finish-switch { border-radius: 18px; }
+.tour-bottom .finish-switch:not(.is-open) .finish-option[aria-pressed="true"] { padding: 8px; }
+
+/* swatch geometry from two variables per screen size (no competing selectors):
+   the chip is exactly centred in its tile, the ball sits on the chip's corner */
+.tour-bottom .finish-switch { --chip: 52px; --disc: 24px; }
+@media (max-width: 760px) { .tour-bottom .finish-switch { --chip: 44px; --disc: 20px; } }
+.tour-bottom .finish-switch .finish-option,
+.tour-bottom .finish-switch:not(.is-open) .finish-option[aria-pressed="true"],
+.tour-bottom .finish-switch:not(.is-open) .finish-option[aria-pressed="false"] {
+  grid-template-columns: var(--chip) 1fr; grid-template-rows: var(--chip);
+  padding: calc((var(--tile-h) - var(--chip)) / 2) 12px calc((var(--tile-h) - var(--chip)) / 2) calc((var(--tile-h) - var(--chip)) / 2);
+}
+.tour-bottom .finish-switch .finish-option .chip { width: var(--chip); height: var(--chip); }
+.tour-bottom .finish-switch .finish-option .disc { width: var(--disc); height: var(--disc); translate: 12% 12%; }
+/* hairline drawn as an inset shadow so it takes no layout space: the chip sits dead centre */
+.tour-bottom .finish-switch { border: 0; box-shadow: var(--mat-shadow), inset 0 0 0 0.5px var(--hairline), inset 0 0.5px 0 rgba(255, 255, 255, 0.14); }
+
+/* room names beside every doorway dot, always, on every device */
+.hotspot { background: rgba(40, 40, 44, 0.46); }
+.hotspot .hotspot-label { max-width: 180px; opacity: 1; padding-left: 9px; }
+
+
+/* ================================================================ scroll walkthrough
+   Scrolling walks the route; a slim rail on the left shows where you are, a pill at the
+   bottom walks one room on (the easy way on a phone), and the walk ends by rising out of
+   the flat into the aerial view with the end card. --ui fades the room UI as that happens. */
+#tour { --ui: 1; --card: 0; }
+.tour-top, .tour-bottom, .hotspots, .walk-next { opacity: var(--ui); }
+#tour.is-finale .tour-top, #tour.is-finale .tour-bottom, #tour.is-finale .hotspots,
+#tour.is-finale .walk-next, #tour.is-finale .drag-hint { pointer-events: none; }
+#tour.is-finale .tour-top > *, #tour.is-finale .tour-bottom > * { pointer-events: none; }
+#tour:not(.is-live) .walk-rail, #tour:not(.is-live) .walk-next { visibility: hidden; }
+
+/* placed by placeRail() (main.js) in the free band between the room title and the plan / buttons below */
+.walk-rail {
+  position: absolute; z-index: 7; left: calc(var(--pad) - 10px); top: var(--rail-top, 50%); translate: 0 var(--rail-shift, -50%);
+  display: grid; gap: 2px; padding: 4px 0;
+  transition: opacity 200ms var(--ease-out);
+}
+.walk-rail.is-cramped { visibility: hidden; }
+#tour:has(.plan-card.is-open) :is(.walk-rail, .walk-next) { opacity: 0; pointer-events: none; }   /* the phone plan opens over them */
+/* page-dot style: plain white dots sized by distance from where you are (--d, set per stop from the
+   scroll position, so they swell and shrink continuously as you walk); only the current room is named */
+.walk-rail-line { display: none; }
+.walk-stop {
+  --d: 3;
+  position: relative; display: flex; align-items: center; gap: 10px; height: var(--stop-h, 40px); padding: 0 10px 0 15px;
+  background: none; border: 0; color: var(--plaster); text-align: left;
+}
+.walk-dot {   /* the page-dot room list the owner chose */
+  /* unslop-anything-ignore status-dot */
+  width: 12px; height: 12px; border-radius: 50%; flex: none; background: #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.22), 0 1px 6px rgba(0, 0, 0, 0.4);
+  scale: max(0.34, calc(1 - 0.28 * var(--d)));
+  opacity: max(0.5, calc(1 - 0.17 * var(--d)));
+  transition: scale 180ms var(--ease-out), opacity 180ms var(--ease-out), transform 120ms var(--ease-out);
+}
+.walk-name {
+  font-size: 0.84rem; font-weight: 600; letter-spacing: -0.005em; white-space: nowrap;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
+  opacity: clamp(0, calc(1 - 1.6 * var(--d)), 1); translate: calc(min(var(--d), 1) * -6px) 0;
+  transition: opacity 180ms var(--ease-out), translate 180ms var(--ease-out);
+}
+.walk-stop:active .walk-dot { transform: scale(0.85); }
+@media (hover: hover) and (pointer: fine) {
+  .walk-rail:hover .walk-name { opacity: max(0.7, clamp(0, calc(1 - 1.6 * var(--d)), 1)); translate: 0 0; }
+  .walk-stop:hover .walk-name { opacity: 1; }
+  .walk-stop:hover .walk-dot { scale: max(0.6, calc(1 - 0.28 * var(--d))); opacity: 1; }
+}
+/* touch: hold the dots to open the list with every room named, slide to pick (main.js scrub) */
+@media (pointer: coarse) {
+  .walk-rail { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
+.walk-rail::before {
+  content: ""; position: absolute; inset: -6px -10px -6px 2px; z-index: -1; border-radius: 22px;
+  background: var(--mat); -webkit-backdrop-filter: var(--mat-filter); backdrop-filter: var(--mat-filter);
+  border: 0.5px solid var(--hairline); box-shadow: var(--mat-shadow), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  opacity: 0; scale: 0.96; transform-origin: left center; pointer-events: none;
+  transition: opacity 200ms var(--ease-out), scale 260ms var(--ease-out);
+}
+.walk-rail.is-scrub { z-index: 12; }
+.walk-rail.is-scrub::before { opacity: 1; scale: 1; }
+.walk-rail.is-scrub .walk-name { opacity: max(0.5, calc(1 - 0.3 * var(--d))); translate: 0 0; text-shadow: none; }
+.walk-rail.is-scrub .walk-dot { scale: max(0.45, calc(1 - 0.22 * var(--d))); opacity: max(0.55, calc(1 - 0.15 * var(--d))); }
+.walk-rail.is-scrub .walk-stop.is-target .walk-name { opacity: 1; }
+.walk-rail.is-scrub .walk-stop.is-target .walk-dot { scale: 1.3; opacity: 1; }
+.walk-rail.is-scrub .walk-stop[aria-current]:not(.is-target) .walk-dot { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
+.walk-rail.is-scrub .walk-dot, .walk-rail.is-scrub .walk-name { transition-duration: 90ms; }
+@media (prefers-reduced-motion: reduce) {
+  .walk-dot, .walk-name, .walk-rail::before { transition: none; }
+}
+
+.walk-next {
+  position: absolute; z-index: 6; left: 50%; translate: -50% 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--pad) + 14px);
+  display: inline-flex; align-items: center; gap: 8px; padding: 11px 16px 11px 20px; border-radius: 999px;
+  color: var(--plaster);
+}
+.walk-next[hidden] { display: none; }
+.walk-next svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the aerial view: graphite ground, the flat floating on it, zooming out from the last room */
+.finale {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background: var(--graphite); opacity: var(--k, 0); visibility: hidden;
+}
+#tour.is-finale .finale { visibility: visible; }
+.finale-view {
+  position: absolute; display: grid; place-items: center;
+  top: calc(env(safe-area-inset-top, 0px) + 72px); bottom: var(--pad);
+  left: calc(var(--pad) + 44px); right: calc(var(--pad) * 2 + min(400px, 34vw));
+}
+.finale-view img {
+  grid-area: 1 / 1; max-width: 100%; max-height: 100%; width: auto; height: auto; display: block;
+  transform: scale(var(--zoom, 1)); transform-origin: var(--origin, 50% 50%);
+  transition: opacity 700ms var(--ease-out);
+  filter: drop-shadow(0 30px 60px rgba(0, 0, 0, 0.45));
+}
+html[data-finish="A"] .finale-view img[data-overview="B"], html[data-finish="B"] .finale-view img[data-overview="A"] { opacity: 0; }
+
+.finale-card {
+  position: absolute; z-index: 8; right: var(--pad); top: 50%;
+  width: min(400px, 34vw); padding: 28px 28px 22px; border-radius: var(--r-sheet);
+  background: var(--mat-thick); -webkit-backdrop-filter: var(--mat-filter); backdrop-filter: var(--mat-filter);
+  box-shadow: var(--mat-shadow), inset 0 0 0 0.5px var(--hairline), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  opacity: var(--card); translate: 0 calc(-50% + (1 - var(--card)) * 18px);
+  visibility: hidden;
+  /* a phone on its side is shorter than the card: it scrolls inside itself */
+  max-height: calc(100% - 2 * var(--pad)); overflow-y: auto; overscroll-behavior: contain;
+}
+#tour.is-finale .finale-card { visibility: visible; }
+.finale-card h2 { font-size: clamp(1.9rem, 1.3rem + 1.6vw, 2.7rem); font-weight: 300; line-height: 1.05; letter-spacing: -0.02em; }
+.finale-lede { margin-top: 12px; color: var(--label-2); max-width: 34ch; }
+.finale-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0 0; padding: 16px 0; border-top: 0.5px solid var(--separator); border-bottom: 0.5px solid var(--separator); }
+.finale-facts div { display: flex; flex-direction: column-reverse; gap: 2px; }
+.finale-facts dt { font-size: 0.8rem; color: var(--label-2); line-height: 1.3; }
+.finale-facts dd { margin: 0; font-size: 1.5rem; font-weight: 300; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.finale-actions { display: grid; gap: 10px; margin-top: 20px; }
+.finale-actions .button { width: 100%; }
+.finale-actions .button:not(.button--primary) { background: rgba(118, 118, 128, 0.24); border: 0; }
+.finale-replay { display: flex; justify-content: center; gap: 22px; margin-top: 14px; }
+.finale-replay .text-button { font-size: 0.92rem; }
+
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .walk-rail { left: calc(var(--pad) - 14px); }
+  .walk-name { font-size: 0.8rem; }
+  .walk-next { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--pad) + 8px); padding: 10px 14px 10px 16px; font-size: 0.92rem; }
+  .finale-view { top: calc(env(safe-area-inset-top, 0px) + 64px); left: var(--pad); right: var(--pad); bottom: auto; height: 38svh; }
+  .finale-card {
+    top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + var(--pad)); left: var(--pad); right: var(--pad);
+    width: auto; padding: 22px 20px 16px; translate: 0 calc((1 - var(--card)) * 18px);
+  }
+  .finale-card h2 { font-size: 1.8rem; }
+  .finale-facts { margin-top: 16px; padding: 12px 0; }
+  .finale-facts dd { font-size: 1.25rem; }
+  .finale-actions { margin-top: 16px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .finale-card { background: rgba(32, 35, 40, 0.96); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+.walk-next { white-space: nowrap; }
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  /* phones: above the plan button and swatch row, so the room name never wraps */
+  .walk-next { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--pad) + 78px); }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  /* the end card takes the lower screen on phones; the rail steps aside (Walk through again replaces it) */
+  .walk-rail { opacity: var(--ui); }
+  #tour.is-finale .walk-rail { pointer-events: none; }
+}
+
+/* rendered glide between rooms: sits over the 360 view only while it plays */
+.glide { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; visibility: hidden; }
+.glide.is-on { visibility: visible; }
+
+/* loading: just the orb in a round glass chip, no words on screen */
+.tour-status-orb { display: none; }
+.tour-status.is-loading { padding: 12px; gap: 0; }
+.tour-status.is-loading .tour-status-orb { display: block; }
+.tour-status.is-loading [data-status-text] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tour-status [hidden] { display: none; }   /* Try again only when a load failed */
+
+/* ================================================================ gesture guide
+   Shown once, the first time the tour comes into view: how to walk, then how to look, as
+   fingertips (or a mouse wheel) doing the gesture. Any touch, drag, wheel or key ends it. */
+.coach {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 9; pointer-events: none;
+  display: grid; opacity: 0; transition: opacity 360ms var(--ease-out);
+}
+.coach.is-on { opacity: 1; }
+#tour:not(.is-live) .coach, #tour.is-finale .coach { visibility: hidden; }
+.coach-step {
+  grid-area: 1 / 1; justify-self: center; display: flex; align-items: center; gap: 14px;
+  padding: 12px 20px 12px 14px; border-radius: 999px; white-space: nowrap;
+  font-size: var(--step-0); font-weight: 500; letter-spacing: -0.005em;
+  background: var(--mat, rgba(30, 30, 34, 0.5));
+  -webkit-backdrop-filter: var(--mat-filter); backdrop-filter: var(--mat-filter);
+  border: 0.5px solid var(--hairline); box-shadow: var(--mat-shadow), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  opacity: 0; scale: 0.96; transition: opacity 320ms var(--ease-out), scale 420ms var(--ease-out);
+}
+.coach[data-phase="walk"] [data-phase="walk"], .coach[data-phase="look"] [data-phase="look"] { opacity: 1; scale: 1; }
+
+/* the drawing: a 44 px square, fingertips are soft white dots */
+.coach-art { position: relative; flex: none; width: 44px; height: 44px; }
+.coach-art i {
+  position: absolute; width: 14px; height: 14px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.18), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+/* walk on a phone: two fingertips swipe up together */
+.coach-art--walk i { left: 7px; bottom: 4px; animation: coach-swipe 1.5s var(--ease-out) infinite; }
+.coach-art--walk i + i { left: 23px; animation-delay: 40ms; }
+.coach-art--walk b { display: none; }
+@keyframes coach-swipe {
+  0% { translate: 0 0; opacity: 0; }
+  15% { opacity: 1; }
+  70% { translate: 0 -24px; opacity: 1; }
+  100% { translate: 0 -26px; opacity: 0; }
+}
+/* look: one fingertip drags side to side */
+.coach-art--look i { left: 15px; top: 15px; animation: coach-drag 2s ease-in-out infinite; }
+@keyframes coach-drag { 0%, 100% { translate: -13px 0; } 50% { translate: 13px 0; } }
+
+/* with a mouse: a mouse whose wheel rolls, and the drag cursor */
+@media (hover: hover) and (pointer: fine) {
+  .coach-art--walk i { display: none; }
+  .coach-art--walk b {
+    display: block; position: absolute; left: 12px; top: 4px; width: 20px; height: 32px;
+    border: 2px solid rgba(255, 255, 255, 0.92); border-radius: 11px;
+  }
+  .coach-art--walk b::after {
+    content: ""; position: absolute; left: 50%; top: 5px; width: 3px; height: 7px; margin-left: -1.5px;
+    border-radius: 2px; background: #fff; animation: coach-wheel 1.3s var(--ease-out) infinite;
+  }
+  @keyframes coach-wheel { 0% { translate: 0 0; opacity: 1; } 70% { translate: 0 9px; opacity: 0; } 100% { translate: 0 0; opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coach-art i, .coach-art b::after { animation: none !important; opacity: 1; }
+  .coach-step { transition: opacity 200ms linear; scale: 1; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .coach-step { background: rgba(32, 35, 40, 0.96); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* in the tour the intro's screen (pinned above it) is gone, whatever its scrubbed fade reached */
+html.in-tour .intro-stage { visibility: hidden !important; }

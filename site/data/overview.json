@@ -1,0 +1,40 @@
+{
+ "size": [
+  2560,
+  1440
+ ],
+ "crop": [
+  248,
+  0,
+  2157,
+  1358
+ ],
+ "cam": {
+  "pos": [
+   7.0,
+   5.0,
+   25.0
+  ],
+  "hfov": 52
+ },
+ "day": {
+  "A": {
+   "lg": "assets/overview/day_A_lg.webp",
+   "sm": "assets/overview/day_A_sm.webp"
+  },
+  "B": {
+   "lg": "assets/overview/day_B_lg.webp",
+   "sm": "assets/overview/day_B_sm.webp"
+  }
+ },
+ "night": {
+  "A": {
+   "lg": "assets/overview/night_A_lg.webp",
+   "sm": "assets/overview/night_A_sm.webp"
+  },
+  "B": {
+   "lg": "assets/overview/night_B_lg.webp",
+   "sm": "assets/overview/night_B_sm.webp"
+  }
+ }
+}

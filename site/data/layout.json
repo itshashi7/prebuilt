@@ -1,0 +1,581 @@
+{
+  "_note": "Single source of truth for the apartment. Metres. x = east, y = north, z = up. Wall segments are centre-lines. Openings: 'at' is distance along the segment from its start to the opening's near edge; sill/head are heights above the floor.",
+  "units": "m",
+  "footprint": [
+    0,
+    0,
+    14,
+    10
+  ],
+  "wall_height": 3.0,
+  "upper_floor_level": 3.2,
+  "double_height": 6.4,
+  "ext_thickness": 0.25,
+  "int_thickness": 0.12,
+  "rooms": {
+    "hall": {
+      "label": "Main hall (living + dining)",
+      "rect": [
+        0,
+        0,
+        9,
+        6
+      ],
+      "floor": "parquet",
+      "ceiling": 3.0
+    },
+    "foyer": {
+      "label": "Entrance & staircase",
+      "rect": [
+        0,
+        6,
+        5,
+        10
+      ],
+      "floor": "terrazzo",
+      "ceiling": 6.4
+    },
+    "kitchen": {
+      "label": "Kitchen",
+      "rect": [
+        5,
+        6,
+        9,
+        10
+      ],
+      "floor": "terrazzo",
+      "ceiling": 3.0
+    },
+    "bedroom": {
+      "label": "Master bedroom",
+      "rect": [
+        9,
+        0,
+        14,
+        6
+      ],
+      "floor": "parquet",
+      "ceiling": 3.0
+    },
+    "bathroom": {
+      "label": "Master bathroom",
+      "rect": [
+        10.5,
+        6,
+        14,
+        10
+      ],
+      "floor": "terrazzo",
+      "ceiling": 3.0
+    },
+    "dressing": {
+      "label": "Walk-in wardrobe",
+      "rect": [
+        9,
+        6,
+        10.5,
+        10
+      ],
+      "floor": "parquet",
+      "ceiling": 3.0
+    }
+  },
+  "walls": [
+    {
+      "id": "ext_s",
+      "a": [
+        0,
+        0
+      ],
+      "b": [
+        14,
+        0
+      ],
+      "t": 0.25,
+      "h": 3.0,
+      "openings": [
+        {
+          "id": "win_living",
+          "type": "window",
+          "at": 0.6,
+          "w": 3.8,
+          "sill": 0.0,
+          "head": 2.7
+        },
+        {
+          "id": "win_dining",
+          "type": "window",
+          "at": 5.2,
+          "w": 3.4,
+          "sill": 0.0,
+          "head": 2.7
+        },
+        {
+          "id": "win_bedroom",
+          "type": "window",
+          "at": 10.0,
+          "w": 3.0,
+          "sill": 0.45,
+          "head": 2.7
+        }
+      ]
+    },
+    {
+      "id": "ext_e",
+      "a": [
+        14,
+        0
+      ],
+      "b": [
+        14,
+        10
+      ],
+      "t": 0.25,
+      "h": 3.0,
+      "openings": [
+        {
+          "id": "win_bath",
+          "type": "window",
+          "at": 7.2,
+          "w": 1.6,
+          "sill": 1.6,
+          "head": 2.4
+        }
+      ]
+    },
+    {
+      "id": "ext_n_k",
+      "a": [
+        14,
+        10
+      ],
+      "b": [
+        5,
+        10
+      ],
+      "t": 0.25,
+      "h": 3.0,
+      "openings": [
+        {
+          "id": "win_kitchen",
+          "type": "window",
+          "at": 5.7,
+          "w": 1.5,
+          "sill": 1.05,
+          "head": 2.3
+        }
+      ]
+    },
+    {
+      "id": "ext_n_f",
+      "a": [
+        5,
+        10
+      ],
+      "b": [
+        0,
+        10
+      ],
+      "t": 0.25,
+      "h": 6.4,
+      "openings": [
+        {
+          "id": "win_stair",
+          "type": "window",
+          "at": 1.0,
+          "w": 3.0,
+          "sill": 3.6,
+          "head": 5.9
+        }
+      ]
+    },
+    {
+      "id": "ext_w_f",
+      "a": [
+        0,
+        10
+      ],
+      "b": [
+        0,
+        6
+      ],
+      "t": 0.25,
+      "h": 6.4,
+      "openings": [
+        {
+          "id": "door_upper",
+          "type": "door_closed",
+          "at": 1.2,
+          "w": 0.9,
+          "sill": 3.2,
+          "head": 5.6
+        },
+        {
+          "id": "door_entry",
+          "type": "door_closed",
+          "at": 2.4,
+          "w": 1.0,
+          "sill": 0.0,
+          "head": 2.4
+        }
+      ]
+    },
+    {
+      "id": "ext_w_h",
+      "a": [
+        0,
+        6
+      ],
+      "b": [
+        0,
+        0
+      ],
+      "t": 0.25,
+      "h": 3.0,
+      "openings": []
+    },
+    {
+      "id": "int_foyer_hall",
+      "a": [
+        0,
+        6
+      ],
+      "b": [
+        5,
+        6
+      ],
+      "t": 0.12,
+      "h": 6.4,
+      "openings": [
+        {
+          "id": "open_foyer_hall",
+          "type": "open",
+          "at": -0.06,
+          "w": 5.06,
+          "sill": 0.0,
+          "head": 3.0
+        }
+      ]
+    },
+    {
+      "id": "int_kitchen_hall",
+      "a": [
+        5,
+        6
+      ],
+      "b": [
+        9,
+        6
+      ],
+      "t": 0.12,
+      "h": 3.0,
+      "openings": [
+        {
+          "id": "open_kitchen_hall",
+          "type": "open",
+          "at": 0.6,
+          "w": 2.8,
+          "sill": 0.0,
+          "head": 2.6
+        }
+      ]
+    },
+    {
+      "id": "int_foyer_kitchen",
+      "a": [
+        5,
+        6
+      ],
+      "b": [
+        5,
+        10
+      ],
+      "t": 0.12,
+      "h": 6.4,
+      "openings": []
+    },
+    {
+      "id": "int_hall_bed",
+      "a": [
+        9,
+        0
+      ],
+      "b": [
+        9,
+        10
+      ],
+      "t": 0.12,
+      "h": 3.0,
+      "openings": [
+        {
+          "id": "door_bedroom",
+          "type": "door_open",
+          "at": 4.0,
+          "w": 0.9,
+          "sill": 0.0,
+          "head": 2.4,
+          "hinge": "a",
+          "swing": -1,
+          "open": 180
+        }
+      ]
+    },
+    {
+      "id": "int_bed_bath",
+      "a": [
+        9,
+        6
+      ],
+      "b": [
+        14,
+        6
+      ],
+      "t": 0.12,
+      "h": 3.0,
+      "openings": [
+        {
+          "id": "open_dressing",
+          "type": "open",
+          "at": 0.6,
+          "w": 0.78,
+          "sill": 0.0,
+          "head": 2.4
+        },
+        {
+          "id": "door_bath",
+          "type": "door_open",
+          "at": 2.4,
+          "w": 0.9,
+          "sill": 0.0,
+          "head": 2.4,
+          "hinge": "b",
+          "swing": -1
+        }
+      ]
+    },
+    {
+      "id": "int_dress_bath",
+      "a": [
+        10.5,
+        6
+      ],
+      "b": [
+        10.5,
+        10
+      ],
+      "t": 0.12,
+      "h": 3.0,
+      "openings": []
+    }
+  ],
+  "stair": {
+    "_note": "L-shaped: a short lower flight faces into the foyer (entered from the south), a quarter landing in the NE corner, then the floating main flight runs west along the north wall to the upper landing.",
+    "x_bottom": 3.95,
+    "x_top": 1.12,
+    "y": [
+      8.95,
+      9.875
+    ],
+    "risers": 12,
+    "rise": 0.2,
+    "base_z": 0.8,
+    "landing": [
+      0.125,
+      6.06,
+      1.12,
+      9.875
+    ],
+    "quarter": [
+      3.95,
+      8.95,
+      4.92,
+      9.875
+    ],
+    "lower": {
+      "x": [
+        3.95,
+        4.92
+      ],
+      "y": [
+        8.05,
+        8.95
+      ],
+      "risers": 4
+    }
+  },
+  "cameras": {
+    "living": {
+      "room": "hall",
+      "pos": [
+        4.6,
+        5.3,
+        1.5
+      ],
+      "label": "Living"
+    },
+    "dining": {
+      "room": "hall",
+      "pos": [
+        6.4,
+        4.7,
+        1.5
+      ],
+      "label": "Dining"
+    },
+    "kitchen": {
+      "room": "kitchen",
+      "pos": [
+        6.95,
+        6.45,
+        1.5
+      ],
+      "label": "Kitchen"
+    },
+    "staircase": {
+      "room": "foyer",
+      "pos": [
+        2.9,
+        7.3,
+        1.5
+      ],
+      "label": "Entrance & staircase"
+    },
+    "bedroom": {
+      "room": "bedroom",
+      "pos": [
+        10.5,
+        3.4,
+        1.5
+      ],
+      "label": "Master bedroom"
+    },
+    "dressing": {
+      "room": "dressing",
+      "pos": [
+        9.99,
+        6.7,
+        1.5
+      ],
+      "label": "Walk-in wardrobe"
+    },
+    "bathroom": {
+      "room": "bathroom",
+      "pos": [
+        12.0,
+        7.1,
+        1.5
+      ],
+      "label": "Master bathroom"
+    }
+  },
+  "links": [
+    {
+      "from": "living",
+      "to": "dining",
+      "via": [
+        7.1,
+        2.6,
+        1.2
+      ]
+    },
+    {
+      "from": "living",
+      "to": "staircase",
+      "via": [
+        2.4,
+        6.0,
+        1.4
+      ]
+    },
+    {
+      "from": "dining",
+      "to": "kitchen",
+      "via": [
+        7.0,
+        6.0,
+        1.3
+      ]
+    },
+    {
+      "from": "dining",
+      "to": "bedroom",
+      "via": [
+        9.0,
+        4.14,
+        1.3
+      ]
+    },
+    {
+      "from": "bedroom",
+      "to": "bathroom",
+      "via": [
+        11.85,
+        6.0,
+        1.2
+      ]
+    },
+    {
+      "from": "staircase",
+      "to": "living",
+      "via": [
+        2.6,
+        6.0,
+        1.4
+      ]
+    },
+    {
+      "from": "kitchen",
+      "to": "dining",
+      "via": [
+        7.0,
+        6.0,
+        1.3
+      ]
+    },
+    {
+      "from": "bedroom",
+      "to": "dining",
+      "via": [
+        9.0,
+        4.45,
+        1.2
+      ]
+    },
+    {
+      "from": "bathroom",
+      "to": "bedroom",
+      "via": [
+        11.85,
+        6.0,
+        1.2
+      ]
+    },
+    {
+      "from": "dining",
+      "to": "living",
+      "via": [
+        4.6,
+        4.8,
+        1.2
+      ]
+    },
+    {
+      "from": "bedroom",
+      "to": "dressing",
+      "via": [
+        9.99,
+        6.0,
+        1.25
+      ]
+    },
+    {
+      "from": "dressing",
+      "to": "bedroom",
+      "via": [
+        9.99,
+        6.0,
+        1.25
+      ]
+    }
+  ]
+}

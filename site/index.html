@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en" data-finish="A">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#22252a" />
+  <meta name="color-scheme" content="dark" />
+  <title>Prebuilt: walk the finished home before it is built</title>
+  <meta name="description" content="Prebuilt, a concept: walk through a finished apartment before it is built, switch between two finishes, and see it by day and by night." />
+  <link rel="preload" href="fonts/switzer-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/switzer-300.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="css/site.css?v=202612172321" />
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+  <script src="vendor/gsap.min.js" defer></script>
+  <script src="vendor/ScrollTrigger.min.js" defer></script>
+  <script src="vendor/ScrollSmoother.min.js" defer></script>
+  <script type="module" src="js/main.js?v=202612172321"></script>
+</head>
+<body>
+  <header class="brandbar">
+    <span class="brand"><span data-concept-name>Prebuilt</span> <span class="brand-tag" data-concept-tag>A concept</span></span>
+    <button class="text-button" type="button" data-open-contact aria-haspopup="dialog">About</button>
+  </header>
+
+  <div id="smooth-wrapper"><div id="smooth-content">
+  <main>
+    <section id="intro" aria-label="Introduction">
+      <div class="intro-stage">
+        <canvas class="intro-film" aria-hidden="true" data-intro-film></canvas>
+        <div class="intro-scrim" aria-hidden="true"></div>
+        <div class="intro-copy">
+          <div class="intro-line" data-step="1">
+            <h1>The finished home, before the first wall goes up.</h1>
+            <p>Homes are sold from flat plans and a sample flat. Here you walk the finished apartment first: seven spaces, two finishes, day and night.</p>
+          </div>
+          <div class="intro-line" data-step="2">
+            <h2>One set of rules in every room.</h2>
+            <p>Warm-white walls, herringbone oak, LED-lit floating ceilings and full-height doors, so the whole home reads as one piece.</p>
+          </div>
+          <div class="intro-line" data-step="3">
+            <h2>Step inside.</h2>
+            <p>The walk starts in the living room.</p>
+          </div>
+        </div>
+        <div class="intro-plan" data-intro-plan></div>
+        <p class="scroll-cue" aria-hidden="true">Scroll to walk in</p>
+        <a class="skip-intro" href="#tour" data-skip-intro>Skip to the walkthrough</a>
+      </div>
+    </section>
+
+    <section id="tour" aria-label="360 walkthrough">
+      <canvas class="pano" aria-label="360 degree view. Drag to look around."></canvas>
+      <canvas class="glide" aria-hidden="true" data-glide></canvas>
+      <div class="hotspots" data-hotspots></div>
+
+      <div class="tour-top">
+        <div class="room-title">
+          <h2 data-room-title>Living</h2>
+          <p data-room-meta>Main hall</p>
+        </div>
+        <div class="tour-actions">
+          <button class="mode-switch" type="button" role="switch" aria-checked="false" aria-label="Night view" data-mode-switch>
+            <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
+            <span class="mode-knob" aria-hidden="true"></span>
+          </button>
+          <button class="pill" type="button" data-toggle-products aria-expanded="false" aria-controls="products">In this room</button>
+        </div>
+      </div>
+
+      <div class="tour-bottom">
+        <div class="plan-card" data-plan-card>
+          <button class="plan-toggle pill" type="button" data-toggle-plan aria-expanded="false">Plan</button>
+          <div class="plan-mini" data-mini-plan></div>
+        </div>
+
+        <div class="finish-switch" role="group" aria-label="Finish">
+          <div class="finish-track">
+          <button type="button" class="finish-option" data-finish-btn="A" aria-pressed="true">
+            <span class="chip" style="background-image:url(assets/ui/swatch_A.jpg)"></span>
+            <span class="disc disc--brass" aria-hidden="true"></span>
+            <span class="finish-name">Walnut and brass</span>
+          </button>
+          <button type="button" class="finish-option" data-finish-btn="B" aria-pressed="false">
+            <span class="chip" style="background-image:url(assets/ui/swatch_B.jpg)"></span>
+            <span class="disc disc--black" aria-hidden="true"></span>
+            <span class="finish-name">White oak and matte black</span>
+          </button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="walk-rail" aria-label="Rooms, in walkthrough order" data-walk-rail>
+        <span class="walk-rail-line" aria-hidden="true"><span class="walk-rail-fill" data-walk-fill></span></span>
+      </nav>
+      <button class="pill walk-next" type="button" data-walk-next>
+        <span data-walk-next-label>Next room</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg>
+      </button>
+
+      <div class="finale" data-finale aria-hidden="true">
+        <div class="finale-view" data-finale-view>
+          <img alt="" data-overview="A" decoding="async" />
+          <img alt="" data-overview="B" decoding="async" />
+        </div>
+      </div>
+      <section class="finale-card" aria-labelledby="finale-title" data-finale-card inert>
+        <h2 id="finale-title">That's the whole home.</h2>
+        <p class="finale-lede">Seven spaces, one design language, shown here in <span data-finale-finish>walnut and brass</span>. Walked before a single wall was built.</p>
+        <dl class="finale-facts">
+          <div><dt>Spaces</dt><dd data-fact-spaces>6</dd></div>
+          <div><dt>Floor area</dt><dd data-fact-area>134 m²</dd></div>
+          <div><dt>Sample products</dt><dd data-fact-products>40</dd></div>
+        </dl>
+        <div class="finale-actions">
+          <button class="button button--primary" type="button" data-open-contact aria-haspopup="dialog">About this concept</button>
+          <button class="button" type="button" data-finale-swap>See it in white oak and matte black</button>
+        </div>
+        <div class="finale-replay">
+          <button class="text-button" type="button" data-replay>Walk through again</button>
+          <button class="text-button" type="button" data-to-top>Back to the start</button>
+        </div>
+      </section>
+
+      <div class="coach" data-coach>
+        <p class="coach-step" data-phase="walk">
+          <span class="coach-art coach-art--walk" aria-hidden="true"><i></i><i></i><b></b></span>
+          <span data-coach-walk>Scroll to walk to the next room</span>
+        </p>
+        <p class="coach-step" data-phase="look">
+          <span class="coach-art coach-art--look" aria-hidden="true"><i></i></span>
+          <span data-coach-look>Drag to look around</span>
+        </p>
+      </div>
+      <div class="tour-status" role="status" aria-live="polite" data-status hidden>
+        <canvas class="tour-status-orb" aria-hidden="true" data-status-orb></canvas>
+        <span data-status-text>Loading</span>
+        <button class="button" type="button" data-retry hidden>Try again</button>
+      </div>
+
+      <aside id="products" class="products" aria-label="Products in this room" hidden>
+        <div class="products-head">
+          <h3 data-products-title>Living</h3>
+          <button class="icon-button" type="button" data-close-products aria-label="Close product list">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <p class="products-finish" data-products-finish>Walnut and brass</p>
+        <ul class="product-list" data-product-list></ul>
+        <p class="products-note">Sample specification for this concept. Names are illustrative, not real products.</p>
+      </aside>
+    </section>
+  </main>
+  </div></div>
+
+  <dialog class="contact about" data-contact aria-labelledby="about-title">
+    <form method="dialog">
+      <button class="icon-button contact-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </form>
+    <p class="about-tag" data-concept-tag>A concept</p>
+    <h2 id="about-title" data-concept-name>Prebuilt</h2>
+    <p class="contact-lede">A home is the biggest thing most people buy, and they buy it from flat plans, a few renders and a sample flat. Prebuilt is a concept for the step before the first wall: walk the finished home, change its finishes and see it by day and by night, on any screen.</p>
+    <ul class="about-points">
+      <li>Every room as a rendered 360° view, joined by real camera walks</li>
+      <li>Two complete finish packages, switchable in any room</li>
+      <li>Day and night light</li>
+      <li>A sample specification for each room</li>
+    </ul>
+    <div class="contact-card">
+      <p class="contact-role" data-author-credit>Concept, 3D and interactive build</p>
+      <p class="contact-name" data-author>Hashim Khan N</p>
+      <a class="contact-line" data-author-linkedin href="#" target="_blank" rel="noopener">LinkedIn profile</a>
+    </div>
+    <p class="about-note">A personal concept project. The apartment, the brand and the products are fictional. Rendered in Blender, built with three.js and GSAP.</p>
+  </dialog>
+</body>
+</html>

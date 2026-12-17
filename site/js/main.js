@@ -1,0 +1,1129 @@
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612172321";
+import { createPlan } from "./plan.js?v=202612172321";
+import { GlidePlayer } from "./glide.js?v=202612172321";
+import { mountOrb } from "./orb.js?v=202612172321";
+import { concept, finishes, views, products } from "./config.js?v=202612172321";
+
+const $ = (s, r = document) => r.querySelector(s);
+let smoother = null;
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const optional = (url) => fetch(url, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const [layout, panos, overview, glideMeta] = await Promise.all([
+  fetch("data/layout.json", { cache: "no-cache" }).then((r) => r.json()),
+  fetch("data/panos.json", { cache: "no-cache" }).then((r) => r.json()),
+  optional("data/overview.json"),
+  optional("data/glide.json"),
+]);
+
+// ---------------------------------------------------------------- concept and credit (About card)
+$$("[data-concept-name]").forEach((e) => (e.textContent = concept.name));
+$$("[data-concept-tag]").forEach((e) => (e.textContent = concept.tag));
+$("[data-author]").textContent = concept.author;
+$("[data-author-credit]").textContent = concept.credit;
+const linkedin = $("[data-author-linkedin]");
+if (concept.linkedin) linkedin.href = concept.linkedin; else linkedin.hidden = true;
+const contact = $("[data-contact]");   // the About dialog
+$$("[data-open-contact]").forEach((b) => b.addEventListener("click", () => contact.showModal()));
+contact.addEventListener("click", (e) => { if (e.target === contact) contact.close(); });
+
+// ---------------------------------------------------------------- state
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+const state = { cam: "living", finish: store.get("finish") === "B" ? "B" : "A", mode: "day" };
+const hasNight = Object.values(panos).every((p) => p.night && p.night.A["2k"]);
+const pano = (id, mode = state.mode) => panos[id][mode] || panos[id].day;
+
+// ---------------------------------------------------------------- plans
+const introPlan = createPlan($("[data-intro-plan]"), layout, { mini: false });
+const miniPlan = createPlan($("[data-mini-plan]"), layout, { mini: true, onSelect: (id) => goTo(id) });
+
+// ---------------------------------------------------------------- viewer
+const hotspotLayer = $("[data-hotspots]");
+let hotspots = [];
+const tmp = {};
+const viewer = new PanoViewer($(".pano"), {
+  onChange(v) {
+    for (const h of hotspots) {
+      v.project(h.u, h.v, tmp);
+      h.el.style.transform = `translate(${tmp.x}px, ${tmp.y}px)`;
+      h.el.classList.toggle("is-hidden", !tmp.visible);
+      h.el.tabIndex = tmp.visible ? 0 : -1;
+    }
+    miniPlan.setHeading(v.u);
+  },
+});
+// ---------------------------------------------------------------- gesture guide
+// The first time the tour comes into view: how to walk, then how to look, twice over, drawn
+// as the gesture itself. The first touch, drag, wheel turn or key press ends it.
+const coachEl = $("[data-coach]");
+const touchFirst = matchMedia("(pointer: coarse)").matches;
+if (touchFirst) {
+  $("[data-coach-walk]").textContent = "Swipe up with two fingers to walk";
+  $("[data-coach-look]").textContent = "Drag with one finger to look around";
+}
+const coach = {
+  shown: false, timers: [],
+  start() {
+    if (this.shown) return;
+    this.shown = true;
+    const phases = ["walk", "look", "walk", "look"], each = 2600;
+    coachEl.dataset.phase = phases[0];
+    requestAnimationFrame(() => coachEl.classList.add("is-on"));
+    phases.forEach((p, i) => i && this.timers.push(setTimeout(() => (coachEl.dataset.phase = p), i * each)));
+    this.timers.push(setTimeout(() => this.stop(), phases.length * each));
+    ["pointerdown", "wheel", "keydown", "touchstart"].forEach((ev) => addEventListener(ev, this.onInput, { passive: true, once: true }));
+  },
+  onInput: () => setTimeout(() => coach.stop(), 250),   // let the gesture that ends it start first
+  stop() {
+    this.timers.forEach(clearTimeout); this.timers = [];
+    coachEl.classList.remove("is-on");
+    setTimeout(() => { if (!coachEl.classList.contains("is-on")) delete coachEl.dataset.phase; }, 400);
+  },
+};
+const hint = { classList: { add: () => coach.stop() } };   // walking off ends the guide too
+viewer.interacted = () => { coach.stop(); viewer.interacted = null; };
+// the hero's cue speaks the device's language too
+if (touchFirst) $(".scroll-cue").textContent = "Swipe up to walk in";
+
+function buildHotspots() {
+  hotspotLayer.replaceChildren();
+  const c = layout.cameras[state.cam].pos;
+  hotspots = layout.links.filter((l) => l.from === state.cam).map((l) => {
+    const { u, v } = uvFromWorld(c, l.via);
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "hotspot";
+    el.innerHTML = `<span class="hotspot-dot" aria-hidden="true"></span><span class="hotspot-label"></span>`;
+    el.querySelector(".hotspot-label").textContent = views[l.to].title;
+    el.setAttribute("aria-label", `Go to ${views[l.to].title}`);
+    el.addEventListener("click", () => goTo(l.to, u));
+    hotspotLayer.appendChild(el);
+    return { el, u, v };
+  });
+}
+
+function roomMeta(id) {
+  const room = layout.rooms[views[id].room];
+  const [x0, y0, x1, y1] = room.rect;
+  const area = Math.round((x1 - x0) * (y1 - y0));
+  const name = room.label.replace(" (living + dining)", "");
+  return views[id].title === name ? `${area} m²` : `${name}, ${area} m²`;
+}
+
+const statusBox = $("[data-status]"), statusText = $("[data-status-text]"), retry = $("[data-retry]");
+let pending = null;
+retry.addEventListener("click", () => { const p = pending; pending = null; if (p) goTo(...p); });
+// Loading shows only the Composing orb (the words stay for screen readers); problems are spelled out.
+const statusOrb = mountOrb($("[data-status-orb]"), { state: "composing", size: 20 });
+function status(text, canRetry = false) {
+  const loading = !!text && text.startsWith("Loading");
+  statusBox.hidden = !text; statusText.textContent = text || ""; retry.hidden = !canRetry;
+  statusBox.classList.toggle("is-loading", loading);
+  loading ? statusOrb.start() : statusOrb.stop();
+}
+
+// ---------------------------------------------------------------- room images: a small cache
+// The walkthrough keeps the rooms around the current one decoded on the GPU, so a step can
+// start the moment the scroll does. Everything else is freed.
+const cache = new Map();   // "id:mode" -> { p: Promise, tex }
+function texFor(id, mode = state.mode) {
+  const key = `${id}:${mode}`;
+  let e = cache.get(key);
+  if (!e) {
+    if (!viewer.textures.A) viewer.hurry();     // the very first room: nothing to show until it is up
+    e = { tex: null };
+    e.p = viewer.fetch(pano(id, mode).A, pano(id, mode).B)
+      .then((t) => (e.tex = t), (err) => { cache.delete(key); throw err; });
+    cache.set(key, e);
+  }
+  return e.p;
+}
+const texNow = (id, mode = state.mode) => cache.get(`${id}:${mode}`)?.tex || null;
+function prune(keepIds) {
+  const keep = new Set(keepIds.map((id) => `${id}:${state.mode}`));
+  const inUse = new Set([viewer.textures, viewer._hop?.texFrom, viewer._hop?.texTo]);
+  for (const [key, e] of cache) {
+    if (keep.has(key) || !e.tex || inUse.has(e.tex)) continue;
+    e.tex.A.dispose(); e.tex.B.dispose(); cache.delete(key);
+  }
+}
+
+// ---------------------------------------------------------------- the walkthrough route
+// Scrolling walks this route. A step only ever goes through real doorways: where two stops
+// share no doorway, the step passes through the room in between without stopping.
+// It opens over the sofa toward the TV wall, takes in the public rooms, then the bedroom suite,
+// and ends at the stair before rising out to the whole home.
+const route = [
+  { id: "living" },
+  { id: "dining" },
+  { id: "kitchen" },
+  { id: "bedroom", via: ["dining"] },
+  { id: "dressing" },
+  { id: "bathroom", via: ["bedroom"] },
+  { id: "staircase", via: ["bedroom", "dining", "living"] },
+  { id: "overview" },
+].filter((r) => r.id === "overview" || layout.cameras[r.id]);   // a room not in the plan yet is skipped
+if (!overview) route.pop();   // no aerial render: the walk ends in the last room
+const last = route.length - 1;
+const stopOf = (id) => route.findIndex((r) => r.id === id);
+const stopName = (i) => (i === last ? "Whole home" : views[route[i].id].title);
+// rendered glides: segment k runs from route stop k to stop k + 1
+const glide = new GlidePlayer($("[data-glide]"), glideMeta, frameSet);
+const glideVariant = () => `${state.mode}_${state.finish}`;
+glide.onLoad(() => { if (walk.hop?.glide) update(); });   // frames arriving mid-walk sharpen it at once
+const glideFor = (k) => !reduceMotion && glideMeta && k >= 0 && k < (glideMeta.segments?.length || 0)
+  && glideMeta.segments[k].from === route[k]?.id && glideMeta.segments[k].to === route[k + 1]?.id
+  && glide.has(k, glideVariant());
+// rooms kept ready on the GPU: this one and its neighbours on the route (plus, where a step has no
+// rendered glide, the rooms the fallback walk passes through)
+function idsAround(i) {
+  const ids = new Set();
+  for (const j of [i - 1, i, i + 1]) if (j >= 0 && j < last) ids.add(route[j].id);
+  if (!glideFor(i)) (route[i + 1]?.via || []).forEach((v) => ids.add(v));
+  if (!glideFor(i - 1)) (route[i]?.via || []).forEach((v) => ids.add(v));
+  return [...ids];
+}
+function prefetchAround(i) {
+  const ids = idsAround(i);
+  ids.forEach((id) => texFor(id).catch(() => {}));
+  prune(ids);
+  // every glide loads in the background, nearest first: forward, back, then outward
+  const order = [];
+  for (let d = 0; d < last; d++) for (const k of [i + d, i - 1 - d]) if (k >= 0 && k < last && !order.includes(k)) order.push(k);
+  glide.focus(glideVariant(), order.filter(glideFor));
+  const starts = [];
+  if (glideFor(i)) starts.push([i, 0]);
+  if (glideFor(i - 1)) starts.push([i - 1, glide.count(i - 1) - 1]);
+  glide.prime(starts);
+}
+
+let busy = false;
+const titleEl = $("[data-room-title]");
+// a room is now the current one: markers, title, plan, products
+function settleRoom(id) {
+  state.cam = id;
+  viewer.setFinish(state.finish);
+  buildHotspots();
+  hotspotLayer.classList.remove("is-moving");
+  miniPlan.setActive(id);
+  titleEl.textContent = views[id].title; titleEl.dataset.id = id;
+  $("[data-room-meta]").textContent = roomMeta(id);
+  renderProducts();
+  const i = stopOf(id);
+  if (i >= 0 && walk.at !== last) walk.at = i;
+  updateWalkUI();
+  prefetchAround(walk.at);
+}
+
+// direct walk from a doorway marker, the plan or a key: the scroll position follows along
+async function goTo(id, keepU = null) {
+  if (busy || walk.hop || (id === state.cam && viewer.textures.A && walk.at !== last)) return;
+  busy = true;
+  const veil = viewer.uniforms.veil;
+  const slow = setTimeout(() => status(`Loading ${views[id].title.toLowerCase()}`), 350);
+  let tex;
+  try {
+    tex = await texFor(id);
+  } catch {
+    clearTimeout(slow);
+    status(`${views[id].title} didn't load. Check the connection.`, true);
+    pending = [id, keepU];
+    if (viewer.textures.A) await tween(veil, "value", 0, 0.2);
+    busy = false;
+    return;
+  }
+  clearTimeout(slow); status(null);
+  if (walk.at === last) { setFinale(0); walk.at = stopOf(state.cam); }
+  // heading for the walk: toward the doorway that was tapped, or toward the other room from the plan
+  const from = layout.cameras[state.cam]?.pos, to = layout.cameras[id].pos;
+  const walkU = keepU ?? (from && viewer.textures.A ? uvFromWorld(from, [to[0], to[1], from[2]]).u : views[id].u);
+  const firstRoom = !viewer.textures.A;
+  hotspotLayer.classList.add("is-moving");
+  if (id === state.cam && !firstRoom) {
+    /* back from the whole-home view: the room is already on screen */
+  } else if (firstRoom || reduceMotion) {
+    if (!firstRoom && !reduceMotion) await tween(veil, "value", 1, 0.2);
+    viewer.commit(tex, false);
+    viewer.look(firstRoom ? views[id].u : walkU, 0.5);
+  } else {
+    await viewer.walk(tex, from, to, layout.rooms[layout.cameras[id].room].rect, window.gsap, views[id].arrive || null, { dispose: false });
+  }
+  walk.at = stopOf(id);
+  settleRoom(id);
+  veil.value = 0; viewer.dirty = true;
+  scrollToStop(walk.at, false);
+  busy = false;
+  if (walk.trigger) update();
+}
+
+// ---------------------------------------------------------------- scroll-driven walkthrough
+// Scroll position runs 0..last along the route. The camera follows it at walking pace (see
+// paceWalk); when the scroll comes to rest it snaps to the next stop in the direction of
+// travel, and the room is free to look around in.
+const walk = { at: 0, hop: null, s: 0, target: 0, v: 0, jump: false, trigger: null, waiting: false, teleporting: false };
+
+// Walking pace. The scroll sets where you are heading (target); the camera gets there at a
+// person's walking speed, easing in and out like a camera dolly, however hard the wheel or
+// finger flicks. Each step takes at least STEP_MIN seconds.
+const WALK_SPEED = 1.25;   // metres per second
+const STEP_MIN = 2.6;      // seconds
+const FINALE_TIME = 0.8;   // the rise out to the whole home and the end card stay quick
+const segLen = (k) => {
+  const a = route[k]?.id, b = route[k + 1]?.id;
+  if (!a || !b || b === "overview") return 0;
+  if (glideMeta?.segments?.[k]?.from === a && glideMeta.segments[k].to === b) return glideMeta.segments[k].length;
+  const ids = [a, ...(route[k + 1].via || []), b];
+  let len = 0;
+  for (let j = 0; j < ids.length - 1; j++) {
+    const p = layout.cameras[ids[j]].pos, q = layout.cameras[ids[j + 1]].pos;
+    len += Math.hypot(q[0] - p[0], q[1] - p[1]);
+  }
+  return len;
+};
+const segRate = (k) => (route[k + 1]?.id === "overview" ? 1 / FINALE_TIME
+  : 1 / Math.max(STEP_MIN, segLen(k) / WALK_SPEED));                    // steps per second
+function setWalkTarget(target) {
+  walk.target = target;
+  viewer.busy();                      // room images wait for the GPU until the walk comes to rest
+  if (walk.jump || reduceMotion || Math.abs(target - walk.s) > 2) {   // jumps cut, they never walk past rooms
+    walk.jump = false; walk.v = 0; walk.s = target; update(); return;
+  }
+  if (!walk.ticking) { walk.ticking = true; window.gsap.ticker.add(paceWalk); }
+}
+function paceWalk(_t, dtMs) {
+  const dt = Math.min(0.05, dtMs / 1000);
+  const diff = walk.target - walk.s;
+  if (Math.abs(diff) < 2e-3 && Math.abs(walk.v) < 0.08) {
+    walk.s = walk.target; walk.v = 0; walk.ticking = false; window.gsap.ticker.remove(paceWalk); update(); syncScroll(); return;
+  }
+  const k = diff > 0 ? Math.floor(walk.s + 1e-6) : Math.ceil(walk.s - 1e-6) - 1;   // step we are in
+  const max = segRate(Math.max(0, Math.min(last - 1, k)));
+  const acc = max * 2;                                             // ~0.5 s to reach full pace, same to stop
+  // brake evenly so it arrives exactly, without a long creeping tail
+  const want = Math.sign(diff) * Math.min(max, Math.sqrt(2 * acc * Math.abs(diff)));
+  walk.v += Math.max(-acc * dt, Math.min(acc * dt, want - walk.v));
+  walk.s += walk.v * dt;
+  if ((diff > 0 && walk.s > walk.target) || (diff < 0 && walk.s < walk.target)) { walk.s = walk.target; walk.v = 0; }
+  update();
+}
+const EPS = 0.004;
+const rail = $("[data-walk-rail]"), railFill = $("[data-walk-fill]");
+const nextBtn = $("[data-walk-next]"), nextLabel = $("[data-walk-next-label]");
+const finaleEl = $("[data-finale]"), finaleView = $("[data-finale-view]"), finaleCard = $("[data-finale-card]");
+const tourEl = $("#tour");
+
+const railStops = route.map((r, i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "walk-stop";
+  b.innerHTML = `<span class="walk-dot" aria-hidden="true"></span><span class="walk-name"></span>`;
+  b.querySelector(".walk-name").textContent = stopName(i);
+  b.addEventListener("click", () => goToStop(i));
+  rail.appendChild(b);
+  return b;
+});
+
+// Touch: hold the dots and the list opens with every room named (like the page dots on the iPhone
+// home screen); slide up or down and the room under the finger grows and is picked, let go to walk
+// there. A quick tap on a dot still goes straight to it.
+const scrub = { on: false, timer: 0, id: null, x: 0, y: 0, f: 0, target: -1, eat: false };
+function scrubAt(clientY) {
+  const r0 = railStops[0].getBoundingClientRect(), r1 = railStops[last].getBoundingClientRect();
+  const c0 = r0.top + r0.height / 2, c1 = r1.top + r1.height / 2;
+  scrub.f = Math.max(0, Math.min(last, ((clientY - c0) / (c1 - c0)) * last));
+  const t = Math.round(scrub.f);
+  railStops.forEach((b, i) => b.style.setProperty("--d", Math.min(3, Math.abs(i - scrub.f)).toFixed(3)));
+  if (t !== scrub.target) {
+    if (scrub.target >= 0) navigator.vibrate?.(6);
+    scrub.target = t;
+    railStops.forEach((b, i) => b.classList.toggle("is-target", i === t));
+  }
+}
+function scrubEnd(pick) {
+  clearTimeout(scrub.timer); scrub.timer = 0;
+  if (!scrub.on) { scrub.id = null; return; }
+  scrub.on = false; scrub.id = null; scrub.eat = true;           // the click that follows the lift is ours
+  setTimeout(() => (scrub.eat = false), 400);
+  rail.classList.remove("is-scrub");
+  railStops.forEach((b) => b.classList.remove("is-target"));
+  updateWalkUI.near = null; railStops.forEach((b) => delete b.dataset.d); updateWalkUI();   // sizes follow the walk again
+  if (pick && scrub.target >= 0 && scrub.target !== walk.at) goToStop(scrub.target);
+  scrub.target = -1;
+}
+rail.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" || scrub.id !== null) return;
+  scrub.id = e.pointerId; scrub.x = e.clientX; scrub.y = e.clientY;
+  scrub.timer = setTimeout(() => {
+    scrub.timer = 0; scrub.on = true;
+    try { rail.setPointerCapture(scrub.id); } catch {}
+    rail.classList.add("is-scrub"); coach.stop();
+    navigator.vibrate?.(10);
+    scrubAt(scrub.y);
+  }, 320);
+});
+rail.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== scrub.id) return;
+  if (scrub.on) { scrubAt(e.clientY); return; }
+  if (Math.hypot(e.clientX - scrub.x, e.clientY - scrub.y) > 8) scrubEnd(false);   // moved before the hold: not a scrub
+});
+rail.addEventListener("pointerup", (e) => { if (e.pointerId === scrub.id) scrubEnd(true); });
+rail.addEventListener("pointercancel", (e) => { if (e.pointerId === scrub.id) scrubEnd(false); });
+rail.addEventListener("click", (e) => { if (scrub.eat) { e.stopPropagation(); e.preventDefault(); scrub.eat = false; } }, true);
+rail.addEventListener("contextmenu", (e) => e.preventDefault());   // a long press opens the list, not a menu
+
+// The room list sits in the free band between the room title and whatever is below it on the left
+// (the plan on laptops, the plan button and Next on phones). Stops tighten to fit; if even tight
+// stops don't fit (a phone on its side), the list steps aside and Next still walks the route.
+function placeRail() {
+  const tr = tourEl.getBoundingClientRect();
+  if (!tr.height) return;
+  const railLeft = rail.getBoundingClientRect().left, railRight = railLeft + 220;
+  const top = $(".room-title").getBoundingClientRect().bottom - tr.top + 16;
+  let bottom = tr.height - 16;
+  for (const el of [$("[data-plan-card]"), nextBtn, $(".finish-switch")]) {
+    const r = el.getBoundingClientRect();
+    if (!r.height || el.hidden || r.right < railLeft || r.left > railRight) continue;   // not under the list
+    bottom = Math.min(bottom, r.top - tr.top - 14);
+  }
+  const n = railStops.length, band = bottom - top;
+  const stopH = Math.min(planRail.max, Math.floor((band - 8) / n - 2));
+  const minH = matchMedia("(pointer: fine)").matches ? 22 : 30;     // fingers need taller stops
+  rail.classList.toggle("is-cramped", stopH < minH);
+  if (stopH < minH) return;
+  const h = n * (stopH + 2) + 6;
+  tourEl.style.setProperty("--stop-h", `${stopH}px`);
+  tourEl.style.setProperty("--rail-top", `${Math.round(top + (band - h) / 2)}px`);
+  tourEl.style.setProperty("--rail-shift", "0px");
+}
+const planRail = { max: 34 };   // dots sit closer than the old labelled list
+addEventListener("resize", placeRail);
+{ const ro = new ResizeObserver(() => placeRail()); [".room-title", "[data-plan-card]", "#tour"].forEach((q) => ro.observe($(q))); }
+
+function updateWalkUI() {
+  const near = walk.hop ? Math.round(walk.s) : walk.at;
+  if (near !== updateWalkUI.near) { updateWalkUI.near = near; railStops.forEach((b, i) => b.toggleAttribute("aria-current", i === near)); }
+  // each dot's distance from where you are: sizes and names follow the walk continuously
+  if (!scrub.on) railStops.forEach((b, i) => {
+    const d = Math.min(3, Math.abs(i - walk.s)).toFixed(3);
+    if (b.dataset.d !== d) { b.dataset.d = d; b.style.setProperty("--d", d); }
+  });
+  const next = walk.at + 1;
+  if (nextBtn.hidden !== (walk.at >= last)) { nextBtn.hidden = walk.at >= last; placeRail(); }
+  const label = next <= last ? (next === last && overview ? "See the whole home" : `Next: ${stopName(next)}`) : null;
+  if (label && nextLabel.textContent !== label) nextLabel.textContent = label;
+}
+
+// Inside the tour the walk is driven directly (paceWalk eases it in and out once); the page
+// position only follows it when it comes to rest, so the two can never disagree mid-walk.
+function syncScroll() {
+  const st = walk.trigger;
+  if (!st || !smoother || !stepper.on || walk.hop || walk.ticking) return;
+  const y = st.start + ((st.end - st.start) * walk.s) / last;
+  if (Math.abs(smoother.scrollTop() - y) > 0.5) smoother.scrollTo(y, false);
+}
+function scrollToStop(i, smooth) {
+  if (!walk.trigger) return;
+  if (!smooth || reduceMotion) {          // cut: settle on the stop now (far ones fade through teleport)
+    if (walk.ticking) { walk.ticking = false; window.gsap.ticker.remove(paceWalk); }
+    walk.v = 0; walk.s = walk.target = i;
+    update(); syncScroll();
+    return;
+  }
+  setWalkTarget(i);
+}
+
+// ---------------------------------------------------------------- one gesture, one room
+// Inside the tour the page doesn't free-scroll. Each wheel turn, swipe or Page key is one
+// step to the next room (or back), walked at the same pace however hard the flick. A
+// trackpad's momentum belongs to the gesture that started it, so it never carries you on
+// past the next room. Scrolling up in the first room hands back to the intro.
+const stepper = { on: false, acc: 0, last: 0, used: false, freedAt: 0, queued: null };
+// on arrival the gesture in hand may walk on: keep scrolling and you keep walking, a room at a
+// time. A dot clicked mid-walk is taken up here too.
+// Each stop has a readable link (#walk-in-wardrobe, #whole-home), kept in the address bar as you
+// arrive, so a room can be shared and a shared link opens on it. It replaces the entry rather
+// than adding one: Back still leaves the page in one press instead of rewinding every room.
+const slugOf = (i) => (route[i].id === "overview" ? "whole-home" : views[route[i].id].title.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
+let shownHash = null;
+function showRoomInURL(i) {
+  const hash = i === null ? "" : "#" + slugOf(i);
+  if (hash === shownHash) return;
+  shownHash = hash;
+  history.replaceState(history.state, "", location.pathname + location.search + hash);
+}
+function stopFromHash() {
+  const h = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+  if (!h) return -1;
+  return route.findIndex((r, i) => slugOf(i) === h || r.id === h);
+}
+function arrived() {
+  tintBars();
+  if (stepper.on) showRoomInURL(walk.at);
+  if (stepper.used) { stepper.used = false; stepper.acc = 0; stepper.freedAt = performance.now(); }
+  if (swipe.live && swipe.used) { swipe.used = false; swipe.acc = 0; swipe.rebase = true; }
+  if (stepper.queued !== null && !busy && !walk.teleporting) {
+    const q = stepper.queued; stepper.queued = null;
+    if (q !== walk.at) queueMicrotask(() => goToStop(q));
+  }
+}
+function tourMode(on) {
+  if (stepper.on === on || !smoother) return;
+  stepper.on = on;
+  smoother.paused(on);
+  // the intro's screen sits above the tour; however its scrubbed fade ended, it is gone in the
+  // tour (a class, so the intro's own animation keeps its values for the way back up)
+  document.documentElement.classList.toggle("in-tour", on);
+  if (on) coach.start(); else showRoomInURL(null);
+  tintBars();
+}
+
+// Phone browsers paint their own bars (status bar, toolbar) in the page's background colour.
+// In the tour that colour follows the room, as it looks at the screen's edges under their
+// shading, so the picture reads edge to edge instead of between two dark bands.
+const GRAPHITE = "#22252a";
+const tintCanvas = document.createElement("canvas");
+tintCanvas.width = 32; tintCanvas.height = 16;
+const tintCtx = tintCanvas.getContext("2d", { willReadFrequently: true });
+const tintCache = new WeakMap();
+const themeMeta = $('meta[name="theme-color"]');
+function roomEdgeColour() {
+  const im = (viewer.textures[state.finish] || viewer.textures.A)?.image;
+  if (!im || !im.width) return null;
+  let c = tintCache.get(im);
+  if (!c) {
+    try {
+      tintCtx.drawImage(im, 0, 0, 32, 16);
+      const d = tintCtx.getImageData(0, 4, 32, 8).data;          // the band around eye level
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+      const n = d.length / 4, k = 0.56;                          // the tour's edge shading, top and bottom
+      c = [r / n * (1 - k) + 20 * k, g / n * (1 - k) + 22 * k, b / n * (1 - k) + 26 * k].map(Math.round);
+    } catch { return null; }
+    tintCache.set(im, c);
+  }
+  return `rgb(${c.join(",")})`;
+}
+function tintBars() {
+  const c = (stepper.on && walk.at !== last && roomEdgeColour()) || GRAPHITE;
+  if (tintBars.c === c) return;
+  tintBars.c = c;
+  document.documentElement.style.backgroundColor = c;
+  document.body.style.backgroundColor = c;
+  themeMeta?.setAttribute("content", c);
+}
+function stepBy(dir) {
+  if (busy || walk.teleporting) return;
+  if (!walk.hop && !walk.ticking) {
+    const i = walk.at + dir;
+    if (i < 0) {                                        // up from the first room: back to the intro
+      tourMode(false);
+      smoother.scrollTo(Math.max(0, walk.trigger.start - innerHeight * 0.9), !reduceMotion);
+      return;
+    }
+    if (i <= last) goToStop(i);
+    return;
+  }
+  // mid-walk: the same way is already under way; the other way turns back
+  const heading = Math.sign(walk.target - walk.s) || (walk.hop ? Math.sign(walk.hop.b - walk.hop.a) : 0);
+  if (dir !== heading) setWalkTarget(walk.hop ? walk.hop.a : walk.at);
+}
+// a resize (fullscreen on a TV, a phone turning) moves where each room sits on the page;
+// the walk carries on and the page catches up when it comes to rest
+function resettleOnRefresh() { syncScroll(); }
+// the end card scrolls itself only when it is taller than the screen (a phone on its side)
+const ownScroll = (t) => { const c = t.closest?.(".finale-card"); return !!c && c.scrollHeight > c.clientHeight + 1; };
+// a new gesture starts after a short pause in the wheel events
+const GESTURE_GAP = 200;   // ms
+addEventListener("wheel", (e) => {
+  if (!stepper.on || e.ctrlKey || contact.open || e.target.closest?.(".products, dialog, textarea, select") || ownScroll(e.target)) return;
+  e.preventDefault();
+  const now = performance.now();
+  if (now - stepper.last > GESTURE_GAP) { stepper.acc = 0; stepper.used = false; }
+  stepper.last = now;
+  if (stepper.used) return;
+  const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
+  // just after arriving, the faint tail of a trackpad's momentum doesn't count
+  if (now - stepper.freedAt < 700 && Math.abs(dy) < 6) return;
+  stepper.acc += dy;
+  if (Math.abs(stepper.acc) >= 24) { stepper.used = true; stepBy(Math.sign(stepper.acc)); }
+}, { passive: false, capture: true });
+// phones: a two-finger swipe on the 360 view, or a one-finger swipe anywhere else
+// (a finger still moving when you arrive walks on to the next room, like a held wheel)
+const swipe = { acc: 0, used: true, live: false, rebase: false, one: false, x: 0, y: 0 };
+const swipeStep = (dy) => {
+  if (swipe.used) return;
+  swipe.acc += dy;
+  if (Math.abs(swipe.acc) > 32) { swipe.used = true; stepBy(Math.sign(swipe.acc)); }
+};
+viewer.onSwipeStart = () => { swipe.acc = 0; swipe.used = false; swipe.live = true; swipe.one = false; };
+viewer.onSwipe = (dy) => (stepper.on ? swipeStep(dy) : window.scrollBy(0, dy));
+addEventListener("touchstart", (e) => {
+  if (e.touches.length > 1) return;                     // a second finger: the 360 view's two-finger swipe
+  swipe.used = true; swipe.live = false;
+  if (!stepper.on || contact.open) return;
+  if (e.target.closest?.(".products, .finish-switch, .plan-mini, .hotspots, .walk-rail, dialog, button, a, input, textarea, select")) return;
+  // the 360 view keeps one finger for looking around, except at the end, where it is hidden
+  if (e.target.closest?.(".pano") && !tourEl.classList.contains("is-finale")) return;
+  if (ownScroll(e.target)) return;
+  swipe.acc = 0; swipe.used = false; swipe.live = true; swipe.one = true; swipe.rebase = false;
+  swipe.x = e.touches[0].clientX; swipe.y = e.touches[0].clientY;
+}, { passive: true });
+addEventListener("touchmove", (e) => {
+  if (!swipe.one || swipe.used || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  if (swipe.rebase) { swipe.rebase = false; swipe.x = t.clientX; swipe.y = t.clientY; return; }
+  const dx = t.clientX - swipe.x, dy = swipe.y - t.clientY;
+  if (Math.abs(dy) > 32 && Math.abs(dy) > Math.abs(dx) * 1.3) { swipe.used = true; stepBy(Math.sign(dy)); }
+}, { passive: true });
+addEventListener("touchend", (e) => { if (!e.touches.length) swipe.live = false; }, { passive: true });
+
+async function goToStop(i) {
+  if (busy || walk.hop || walk.ticking || walk.teleporting) { stepper.queued = i; return; }   // taken up on arrival
+  if (Math.abs(i - walk.at) === 1) { scrollToStop(i, true); return; }   // a neighbour: walk there
+  if (i === last) {                                                      // the whole home: from the last room
+    if (state.cam !== route[last - 1].id) await goTo(route[last - 1].id);
+    scrollToStop(last, true); return;
+  }
+  if (i !== walk.at) goTo(route[i].id);
+}
+nextBtn.addEventListener("click", () => goToStop(walk.at + 1));
+
+// one step: a path of standing points, each leg turned and walked like a doorway walk
+function makeHop(a, b) {
+  if (b === last || a === last) return { a, b, finale: true, vRoom: b === last ? viewer.v : 0.5 };
+  const k = Math.min(a, b);
+  if (glideFor(k)) {
+    // a rendered glide: turn on the spot to the way the footage looks (as you would before
+    // walking off), then play it; it ends on exactly the next room's 360 view
+    const seg = glideMeta.segments[k], dir = b > a ? 1 : -1;
+    const uTo = dir > 0 ? seg.uStart : seg.uEnd;
+    const du = ((((uTo - viewer.u) % 1) + 1.5) % 1) - 0.5;
+    const turn = Math.abs(du) * 2 + Math.abs(viewer.v - 0.5) * 1.5 + Math.abs(viewer.fov / 60 - 1);
+    return {
+      a, b, k, dir, glide: true, variant: glideVariant(), ids: [route[b].id],
+      u0: viewer.u, du, v0: viewer.v, z0: viewer.fov, uArrive: dir > 0 ? seg.uEnd : seg.uStart,
+      tA: Math.min(0.32, 0.04 + turn * 0.45),
+    };
+  }
+  const ids = b > a
+    ? [route[a].id, ...(route[b].via || []), route[b].id]
+    : [route[a].id, ...[...(route[a].via || [])].reverse(), route[b].id];
+  const legs = []; let u = viewer.u, total = 0;
+  for (let j = 0; j < ids.length - 1; j++) {
+    const from = layout.cameras[ids[j]].pos, to = layout.cameras[ids[j + 1]].pos;
+    const arriveAt = j === ids.length - 2 ? views[ids[j + 1]].arrive || null : null;
+    const u1 = reduceMotion ? u : walkHeading(from, to, arriveAt);
+    const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    legs.push({ fromId: ids[j], toId: ids[j + 1], from, to, rect: layout.rooms[layout.cameras[ids[j + 1]].room].rect, u0: u, u1, arriveAt, t0: total, len });
+    total += len; u = u1;
+  }
+  legs.forEach((l) => { l.t0 /= total; l.t1 = l.t0 + l.len / total; });
+  return { a, b, ids, legs, j: -1 };
+}
+// a rendered glide never waits: it plays whatever has arrived and the next room only has to be
+// ready by the time you get there; the cross-fade fallback needs its rooms first
+const hopReady = (h) => h.finale || h.glide || h.ids.every((id) => texNow(id));
+
+function setGlide(h, t) {
+  const sm = (x) => x * x * (3 - 2 * x);
+  viewer.locked = true; viewer.vel = 0;
+  if (t < h.tA) {                                   // turning on the spot, still in the 360 view
+    const e = sm(t / h.tA);
+    viewer.u = h.u0 + h.du * e; viewer.v = h.v0 + (0.5 - h.v0) * e;
+    const fov = h.z0 + (60 - h.z0) * e;
+    if (fov !== viewer.fov) { viewer.fov = fov; viewer.resize(); }
+    viewer.dirty = true;
+    glide.hide();
+    return;
+  }
+  // the 360 view behind the footage only redraws when it changes (not on every frame of the walk)
+  if (viewer.fov !== 60) { viewer.fov = 60; viewer.resize(); }
+  if (viewer.u !== h.u0 + h.du || viewer.v !== 0.5) { viewer.u = h.u0 + h.du; viewer.v = 0.5; viewer.dirty = true; }
+  const n = glide.count(h.k), f = (t - h.tA) / (1 - h.tA);
+  glide.show(h.k, (h.dir > 0 ? f : 1 - f) * (n - 1), h.dir);
+}
+function endGlide(h, arrived) {
+  if (arrived) {
+    viewer.commit(texNow(route[h.b].id), false);
+    viewer.look(h.uArrive, 0.5);
+  } else {
+    viewer.u = h.u0; viewer.v = h.v0;
+    if (viewer.fov !== h.z0) { viewer.fov = h.z0; viewer.resize(); }
+  }
+  viewer.locked = false; viewer.dirty = true;
+  // hand-off: the 360 view draws this exact picture on the next frame, then the footage steps aside
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (!walk.hop) glide.hide(); }));
+}
+
+// rising out of the last room: the camera tips down to the floor as the aerial view takes over,
+// so the room and the plan meet at the same floor
+function tiltForFinale(h, f) {
+  const q = Math.min(1, f / 0.55), e = q * q * (3 - 2 * q);
+  viewer.v = h.vRoom + (0.88 - h.vRoom) * e; viewer.dirty = true;
+}
+function setHop(h, t) {
+  if (h.finale) { const f = h.b === last ? t : 1 - t; setFinale(f); tiltForFinale(h, f); return; }
+  if (h.glide) { setGlide(h, t); return; }
+  let j = h.legs.findIndex((l) => t <= l.t1);
+  if (j < 0) j = h.legs.length - 1;
+  const leg = h.legs[j];
+  if (j !== h.j) {
+    if (h.j >= 0) viewer.hopEnd(j > h.j, false);
+    viewer.hopBegin(texNow(leg.fromId), texNow(leg.toId), leg.from, leg.to, leg.rect, leg.u0, leg.u1, { still: reduceMotion });
+    h.j = j;
+  }
+  const x = Math.min(1, Math.max(0, (t - leg.t0) / (leg.t1 - leg.t0)));
+  const pos = 0.8 * x + 0.2 * x * x * (3 - 2 * x);               // the pace itself eases; just a touch slower at doorways
+  const q = Math.min(1, x / (leg.arriveAt ? 1 : 0.6));            // turn early in the leg
+  viewer.hopSet(pos, q * q * (3 - 2 * q));
+}
+
+function endHop(h, arrived) {
+  if (h.finale) {
+    const toFinale = (h.b === last) === arrived;
+    setFinale(toFinale ? 1 : 0);
+    tiltForFinale(h, toFinale ? 1 : 0);
+    return;
+  }
+  if (h.glide) { endGlide(h, arrived); return; }
+  const leg = arrived ? h.legs[h.legs.length - 1] : h.legs[0];
+  if (h.j >= 0) viewer.hopEnd(arrived, false);
+  viewer.commit(texNow(arrived ? leg.toId : leg.fromId), false);   // in case the scroll skipped a leg
+  viewer.u = arrived ? leg.u1 : leg.u0; viewer.dirty = true;
+}
+
+function waitForRoom(id) {
+  if (walk.waiting) return;
+  walk.waiting = true;
+  viewer.hurry();
+  const slow = setTimeout(() => status(`Loading ${views[id].title.toLowerCase()}`), 2500);
+  texFor(id).then(() => { clearTimeout(slow); status(null); walk.waiting = false; update(); }, () => {
+    clearTimeout(slow); walk.waiting = false;
+    status(`${views[id].title} didn't load. Check the connection.`);
+    setTimeout(() => status(null), 2500);
+  });
+}
+function waitFor(h) {
+  if (walk.waiting) return;
+  walk.waiting = true;
+  viewer.hurry();
+  const name = views[route[h.b].id].title.toLowerCase();
+  const slow = setTimeout(() => status(`Loading ${name}`), 350);
+  Promise.all(h.ids.map((id) => texFor(id))).then(() => {
+    clearTimeout(slow); status(null); walk.waiting = false; update();
+  }, () => {
+    clearTimeout(slow); walk.waiting = false;
+    status(`${views[route[h.b].id].title} didn't load. Check the connection.`);
+    setTimeout(() => status(null), 2500);
+  });
+}
+
+function update() {
+  if (!walk.trigger || busy || walk.teleporting) return;
+  const s = walk.s;
+  for (let guard = 0; guard < 8; guard++) {
+    const h = walk.hop;
+    if (!h) {
+      const d = s - walk.at;
+      if (Math.abs(d) < EPS) break;                                 // resting in a room
+      if (Math.abs(d) > 2) { teleport(Math.round(s)); return; }     // a long jump (replay, keyboard)
+      const hop = makeHop(walk.at, walk.at + Math.sign(d));
+      if (!hopReady(hop)) { waitFor(hop); break; }
+      walk.hop = hop;
+      hotspotLayer.classList.add("is-moving");
+      hint.classList.add("is-gone");
+      openProducts(false);
+      continue;
+    }
+    const t = (s - h.a) * Math.sign(h.b - h.a);
+    if (t <= EPS || t >= 1 - EPS) {
+      const arrived = t >= 1 - EPS;
+      // a glide holds its last frame until the room it ends in is on the GPU (normally it already is)
+      const endId = route[arrived ? h.b : h.a]?.id;
+      if (h.glide && !texNow(endId)) { setHop(h, arrived ? 1 : 0); waitForRoom(endId); break; }
+      endHop(h, arrived);
+      walk.hop = null;
+      walk.at = arrived ? h.b : h.a;
+      if (walk.at !== last) settleRoom(route[walk.at].id);
+      continue;
+    }
+    setHop(h, t);
+    viewer.busy();
+    // the title changes over as you pass through the doorway
+    if (!h.finale) {
+      const id = route[t > 0.5 ? h.b : h.a].id;
+      if (titleEl.dataset.id !== id) { titleEl.dataset.id = id; titleEl.textContent = views[id].title; $("[data-room-meta]").textContent = roomMeta(id); }
+    }
+    break;
+  }
+  updateWalkUI();
+  if (!walk.hop && !walk.ticking) { syncScroll(); arrived(); }
+}
+
+// far jumps cut through a short fade instead of walking past every room
+async function teleport(i) {
+  walk.teleporting = true;
+  const target = Math.min(i, last - 1);
+  const id = route[target].id;
+  let tex;
+  try { tex = await texFor(id); } catch {
+    status(`${views[id].title} didn't load. Check the connection.`);
+    setTimeout(() => status(null), 2500);
+    walk.teleporting = false; return;
+  }
+  if (walk.hop) { endHop(walk.hop, false); walk.hop = null; }
+  const veil = viewer.uniforms.veil;
+  await tween(veil, "value", 1, 0.2);
+  viewer.commit(tex, false);
+  viewer.look(views[id].u, 0.5);
+  setFinale(0);
+  walk.at = target;
+  settleRoom(id);
+  await tween(veil, "value", 0, 0.3);
+  walk.teleporting = false;
+  update();
+}
+
+// ---------------------------------------------------------------- finale: rise out to the whole home
+const ovImgs = $$("[data-overview]");
+function overviewSrc() {
+  if (!overview) return;
+  const small = Math.min(innerWidth, innerHeight) < 700 && innerWidth < 1100;
+  const set = overview[state.mode] || overview.day;
+  ovImgs.forEach((img) => { const e = set[img.dataset.overview]; if (e) img.src = small ? e.sm : e.lg; });
+}
+// where a floor point (Blender x, y) sits on the cropped aerial image, in %
+function overviewPoint(x, y) {
+  const [W, H] = overview.size, [cx0, cy0, cx1, cy1] = overview.crop;
+  const half = overview.cam.pos[2] * Math.tan((overview.cam.hfov * Math.PI) / 360);
+  const px = W / 2 + ((x - overview.cam.pos[0]) / (2 * half)) * W;
+  const py = H / 2 - ((y - overview.cam.pos[1]) / ((2 * half * H) / W)) * H;
+  return [((px - cx0) / (cx1 - cx0)) * 100, ((py - cy0) / (cy1 - cy0)) * 100];
+}
+if (overview) {
+  overviewSrc();
+  const p = layout.cameras[route[last - 1].id].pos;
+  const [ox, oy] = overviewPoint(p[0], p[1]);
+  finaleView.style.setProperty("--origin", `${ox}% ${oy}%`);
+  addEventListener("resize", overviewSrc);
+}
+let finaleT = -1;
+function setFinale(t) {
+  if (!overview || t === finaleT) return;
+  finaleT = t;
+  const sm = (e0, e1, x) => { const q = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return q * q * (3 - 2 * q); };
+  finaleEl.style.setProperty("--k", sm(0.05, 0.6, t).toFixed(4));
+  finaleEl.style.setProperty("--zoom", (1 + 2.2 * Math.pow(1 - sm(0, 1, t), 2)).toFixed(4));
+  tourEl.style.setProperty("--ui", (1 - sm(0, 0.35, t)).toFixed(4));
+  tourEl.style.setProperty("--card", sm(0.72, 1, t).toFixed(4));
+  tourEl.classList.toggle("is-finale", t > 0.02);
+  const open = t >= 0.98;
+  finaleCard.inert = !open;
+  finaleCard.classList.toggle("is-open", open);
+  finaleEl.setAttribute("aria-hidden", String(!open));
+}
+
+// end card: facts come from the plan and the product list, so they stay true when either changes
+{
+  const rooms = Object.values(layout.rooms).filter((r) => !r.hidden);
+  const area = rooms.reduce((sum, r) => sum + (r.rect[2] - r.rect[0]) * (r.rect[3] - r.rect[1]), 0);
+  $("[data-fact-spaces]").textContent = String(Object.keys(layout.cameras).filter((id) => views[id]).length);
+  $("[data-fact-area]").textContent = `${Math.round(area)} m²`;
+  $("[data-fact-products]").textContent = String(Object.values(products).reduce((n, l) => n + l.length, 0));
+}
+$("[data-finale-swap]").addEventListener("click", () => setFinish(state.finish === "A" ? "B" : "A"));
+$("[data-replay]").addEventListener("click", () => {
+  if (walk.teleporting) return;
+  setFinale(0);
+  scrollToStop(0, false);
+});
+// all the way back up: the film rewinds to the opening screen, and the tour is set back to the
+// living room behind it, ready for the next walk in
+$("[data-to-top]").addEventListener("click", () => {
+  if (walk.teleporting || !smoother) return;
+  tourMode(false);
+  window.gsap.to(smoother, {
+    scrollTop: 0, duration: reduceMotion ? 0 : 1.8, ease: "power2.inOut",
+    onComplete: () => { setFinale(0); scrollToStop(0, false); },
+  });
+});
+
+function tween(obj, key, to, dur) {
+  return new Promise((res) => {
+    window.gsap.to(obj, { [key]: to, duration: dur, ease: "power2.out", onUpdate: () => (viewer.dirty = true), onComplete: res });
+  });
+}
+
+// ---------------------------------------------------------------- finish switch
+function setFinish(f, animate = true) {
+  state.finish = f;
+  store.set("finish", f);
+  document.documentElement.dataset.finish = f;
+  $$("[data-finish-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.finishBtn === f)));
+  if (typeof placeTrack === "function") placeTrack();
+  const target = f === "B" ? 1 : 0;
+  if (animate && !reduceMotion) tween(viewer.uniforms.mixAB, "value", target, 0.7);
+  else viewer.setFinish(f);
+  renderProducts();
+  tintBars();
+  $("[data-finale-finish]").textContent = finishes[f].name.toLowerCase();
+  $("[data-finale-swap]").textContent = `See it in ${finishes[f === "A" ? "B" : "A"].name.toLowerCase()}`;
+  if (walk.trigger) prefetchAround(walk.at);      // glides in the chosen finish
+}
+const finishBox = $(".finish-switch");
+let closeTimer = 0;
+const finishTrack = $(".finish-track");
+// closed, the track slides so the chosen tile's swatch sits in the small window
+const placeTrack = () => {
+  if (!finishTrack) return;
+  const sel = finishTrack.querySelector('[aria-pressed="true"]');
+  if (sel) finishTrack.style.setProperty("--closed-x", `${-(sel.offsetLeft - 4)}px`);
+};
+addEventListener("resize", placeTrack);
+const openFinish = (open) => { clearTimeout(closeTimer); placeTrack(); finishBox.classList.toggle("is-open", open); };
+finishBox.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") openFinish(true); });
+finishBox.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") closeTimer = setTimeout(() => openFinish(false), 180); });
+finishBox.addEventListener("focusin", () => openFinish(true));
+finishBox.addEventListener("focusout", (e) => { if (!finishBox.contains(e.relatedTarget)) openFinish(false); });
+$$("[data-finish-btn]").forEach((b) => b.addEventListener("click", () => {
+  if (!finishBox.classList.contains("is-open")) { openFinish(true); return; }   // first tap on touch just opens
+  setFinish(b.dataset.finishBtn);
+  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) closeTimer = setTimeout(() => openFinish(false), 700);
+}));
+document.addEventListener("pointerdown", (e) => { if (!finishBox.contains(e.target)) openFinish(false); });
+
+// day / night
+const modeSwitch = $("[data-mode-switch]");
+modeSwitch.disabled = !hasNight;
+modeSwitch.title = hasNight ? "Switch between day and night" : "Night view not rendered yet";
+let modeBusy = false;
+modeSwitch.addEventListener("click", async () => {
+  if (modeBusy || busy || walk.hop || walk.teleporting || !hasNight) return;
+  modeBusy = true;
+  const next = state.mode === "day" ? "night" : "day";
+  modeSwitch.setAttribute("aria-checked", String(next === "night"));
+  try {
+    const tex = await texFor(state.cam, next);
+    state.mode = next;
+    document.documentElement.dataset.mode = next;
+    if (reduceMotion) viewer.commit(tex, false); else await viewer.crossfade(tex, window.gsap, 0.9, false);
+    overviewSrc();
+    prefetchAround(walk.at);      // the other light's images are freed, this light's neighbours load
+  } catch {
+    modeSwitch.setAttribute("aria-checked", String(state.mode === "night"));
+    status("The night view didn't load. Check the connection.");
+    setTimeout(() => status(null), 2500);
+  }
+  modeBusy = false;
+  tintBars();
+});
+
+// ---------------------------------------------------------------- products panel
+const panel = $("#products");
+const toggleProducts = $("[data-toggle-products]");
+function renderProducts() {
+  const list = $("[data-product-list]");
+  list.replaceChildren(...(products[state.cam] || []).map((p) => {
+    const li = document.createElement("li");
+    const n = document.createElement("span"); n.className = "product-name"; n.textContent = p.name;
+    const s = document.createElement("span"); s.className = "product-spec"; s.textContent = p.spec || p[state.finish];
+    li.append(n, s);
+    return li;
+  }));
+  $("[data-products-title]").textContent = views[state.cam].title;
+  $("[data-products-finish]").textContent = finishes[state.finish].name;
+}
+function openProducts(open) {
+  panel.hidden = !open;
+  toggleProducts.setAttribute("aria-expanded", String(open));
+}
+toggleProducts.addEventListener("click", () => openProducts(panel.hidden));
+$("[data-close-products]").addEventListener("click", () => openProducts(false));
+$("[data-skip-intro]").addEventListener("click", (e) => {
+  e.preventDefault();
+  if (smoother) smoother.scrollTo("#tour", !reduceMotion, "top top");
+  else $("#tour").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+});
+
+// mini plan on phones folds into a button
+const planCard = $("[data-plan-card]");
+$("[data-toggle-plan]").addEventListener("click", (e) => {
+  const open = !planCard.classList.contains("is-open");
+  planCard.classList.toggle("is-open", open);
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+});
+
+// ---------------------------------------------------------------- keyboard (presenting on a TV)
+const camIds = Object.keys(layout.cameras);
+window.addEventListener("keydown", (e) => {
+  if (contact.open || e.target.closest("input, textarea")) return;
+  const tour = $("#tour").getBoundingClientRect();
+  if (tour.top > innerHeight * 0.5) return;
+  const step = 0.02;
+  const onControl = e.target.closest("button, a, [role='button']");
+  if (stepper.on && (e.key === "PageDown" || (e.key === " " && !e.shiftKey && !onControl))) stepBy(1);
+  else if (stepper.on && (e.key === "PageUp" || (e.key === " " && e.shiftKey && !onControl))) stepBy(-1);
+  else if (e.key === "ArrowLeft") viewer.nudge(-step);
+  else if (e.key === "ArrowRight") viewer.nudge(step);
+  else if (e.key === "ArrowUp") viewer.nudge(0, -step);
+  else if (e.key === "ArrowDown") viewer.nudge(0, step);
+  else if (e.key === "f") setFinish(state.finish === "A" ? "B" : "A");
+  else if (e.key === "n") modeSwitch.click();
+  else if (e.key === "p") openProducts(panel.hidden);
+  else if (/^[1-9]$/.test(e.key) && +e.key <= camIds.length) goTo(camIds[+e.key - 1]);
+  else return;
+  e.preventDefault();
+});
+
+// ---------------------------------------------------------------- intro: plan draws itself, then dives into the living room
+// Blender camera-glide frames, scrubbed by scroll (falls back to the plan zoom if they are missing)
+async function loadFilm() {
+  let meta = null;
+  try { const r = await fetch("data/intro.json", { cache: "no-cache" }); if (r.ok) meta = await r.json(); } catch { /* no film */ }
+  if (!meta) return null;
+  // the 9:16 cut for upright screens, 16:9 otherwise (older films only have one size set)
+  const tpl = meta[frameSet(innerWidth, innerHeight).name] || meta.lg;
+  const ver = meta.version ? `?v=${meta.version}` : "";
+  // frames are fetched and decoded in the background into bitmaps, so scrolling never
+  // waits on a JPEG decode
+  const imgs = new Array(meta.count).fill(null);
+  const load = async (i) => {
+    try {
+      const blob = await fetch(tpl.replace("{n}", String(i + 1).padStart(3, "0")) + ver).then((r) => r.blob());
+      imgs[i] = await createImageBitmap(blob);
+      if (i === 0) draw(0);
+    } catch { /* missing frame: the nearest decoded one is drawn instead */ }
+  };
+  (async () => { await load(0); for (let i = 1; i < meta.count; i += 4) await Promise.all([0, 1, 2, 3].map((k) => i + k < meta.count && load(i + k))); })();
+  const canvas = $("[data-intro-film]"), ctx = canvas.getContext("2d");
+  let last = -1;
+  const size = () => {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(canvas.clientWidth * dpr); canvas.height = Math.round(canvas.clientHeight * dpr);
+    const i = last; last = -1; if (i >= 0) draw(i);
+  };
+  function draw(i) {
+    let k = Math.max(0, Math.min(meta.count - 1, i));
+    while (k > 0 && !imgs[k]) k--;                 // nearest frame already decoded
+    const im = imgs[k];
+    if (!im || k === last) return;
+    last = k;
+    const cw = canvas.width, ch = canvas.height, s = Math.max(cw / im.width, ch / im.height);
+    const w = im.width * s, h = im.height * s;
+    ctx.drawImage(im, (cw - w) / 2, (ch - h) / 2, w, h);
+  }
+  addEventListener("resize", size); size();
+  return { count: meta.count, draw };
+}
+
+async function intro() {
+  const { gsap, ScrollTrigger, ScrollSmoother } = window;
+  gsap.registerPlugin(ScrollTrigger, ScrollSmoother);
+  ScrollTrigger.config({ ignoreMobileResize: true });
+  ScrollTrigger.addEventListener("refresh", resettleOnRefresh);
+  smoother = ScrollSmoother.create({
+    wrapper: "#smooth-wrapper", content: "#smooth-content",
+    smooth: reduceMotion ? 0 : 0.7, smoothTouch: reduceMotion ? 0 : 0.1, effects: false,
+    // keeps phone toolbars still while scrolling; the 360 view and panels keep their own gestures
+    normalizeScroll: { ignore: ".pano, .finish-switch, .products, .finale-card, .plan-mini, .hotspots" },
+  });
+  ScrollTrigger.create({ trigger: "#intro", start: "top top", end: "bottom bottom", pin: ".intro-stage", pinSpacing: false });
+  // the tour wakes (UI + rendering) only when the intro has handed over to it
+  ScrollTrigger.create({ trigger: "#intro", start: "top top", end: "bottom bottom",
+    onUpdate: (st) => { $("#tour").classList.toggle("is-live", st.progress > 0.9); viewer.busy(); } });
+  // the walkthrough: the tour holds still while scrolling walks the route, one screen per step
+  walk.trigger = ScrollTrigger.create({
+    trigger: "#tour", start: "top top", end: () => "+=" + Math.round(innerHeight * 1.5 * last),
+    pin: true, anticipatePin: 1, invalidateOnRefresh: true,
+    // no onUpdate: in the tour the scroll follows the walk, never the other way round
+    // (a reload that lands inside the tour is placed by syncTourMode)
+  });
+  // arriving from the intro (or landing exactly on the first room): stop the scroll there,
+  // whatever its momentum, and hand the wheel and swipes to the stepper
+  ScrollTrigger.create({
+    trigger: "#tour", start: "top top+=2", end: "max",
+    onToggle: (st) => {
+      if (st.isActive && !stepper.on) {
+        const st0 = walk.trigger.start, y = smoother.scrollTop();
+        if (walk.at === 0 && !walk.hop && y > st0 + 2) smoother.scrollTo(st0, false);   // momentum from the intro
+        tourMode(true);
+      } else if (!st.isActive && smoother.scrollTop() < walk.trigger.start - 1) tourMode(false);
+    },
+  });
+  updateWalkUI();
+  syncTourMode();
+  const steps = $$(".intro-line");
+  const svg = introPlan.svg;
+  const p = introPlan.camPoint("living");
+  const vb = svg.viewBox.baseVal;
+  const origin = `${((p.x - vb.x) / vb.width) * 100}% ${((p.y - vb.y) / vb.height) * 100}%`;
+
+  if (reduceMotion) {
+    gsap.set(steps, { autoAlpha: 0 }); gsap.set(steps[0], { autoAlpha: 1 });
+    return;
+  }
+  // one orchestrated moment on load: the plan draws itself
+  gsap.fromTo(introPlan.wallPaths, { strokeDasharray: 1, strokeDashoffset: 1 },
+    { strokeDashoffset: 0, duration: 1.6, ease: "power2.inOut", stagger: { amount: 0.7 }, delay: 0.15 });
+  gsap.fromTo(introPlan.detail, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.8, delay: 1.5 });
+  gsap.set([introPlan.labels, introPlan.rooms, introPlan.cams], { autoAlpha: 0 });
+  gsap.set(steps.slice(1), { autoAlpha: 0, y: 24 });
+
+  const tl = gsap.timeline({
+    defaults: { ease: "none" },
+    scrollTrigger: { trigger: "#intro", start: "top top", end: "bottom bottom", scrub: 0.25 },
+  });
+  tl.to(introPlan.rooms, { autoAlpha: 1, duration: 0.4 }, 0.6)
+    .to(introPlan.labels, { autoAlpha: 1, duration: 0.3 }, 0.9)
+    .to(steps[0], { autoAlpha: 0, y: -24, duration: 0.3 }, 1.5)
+    .to(steps[1], { autoAlpha: 1, y: 0, duration: 0.3 }, 1.7)
+    .to(".scroll-cue", { autoAlpha: 0, duration: 0.2 }, 1.5)
+    .to(introPlan.cams, { autoAlpha: 1, duration: 0.3 }, 2.2)
+    .to(steps[1], { autoAlpha: 0, y: -24, duration: 0.3 }, 2.6);
+
+  const film = await loadFilm();
+  if (film) {
+    // the drawn plan becomes the rendered home, then the camera glides down into the hall
+    const play = { f: 0 };
+    tl.to(["[data-intro-film]", ".intro-scrim"], { autoAlpha: 1, duration: 0.4 }, 2.7)
+      .to(".intro-plan", { autoAlpha: 0, duration: 0.4 }, 2.7)
+      .to(steps[2], { autoAlpha: 1, y: 0, duration: 0.3 }, 2.9)
+      .to(play, { f: film.count - 1, duration: 2.4, ease: "none", onUpdate: () => film.draw(Math.round(play.f)) }, 3.1)
+      .to([steps[2], ".intro-scrim"], { autoAlpha: 0, duration: 0.3 }, 4.7)
+      .to(".intro-stage", { autoAlpha: 0, duration: 0.4 }, 5.5)
+      .to({}, { duration: 0.1 }, 5.9);
+  } else {
+    tl.to(steps[2], { autoAlpha: 1, y: 0, duration: 0.3 }, 2.8)
+      .to(introPlan.labels, { autoAlpha: 0, duration: 0.3 }, 3.0)
+      .to(svg, { scale: 5, transformOrigin: origin, duration: 1.2, ease: "power2.in" }, 3.1)
+      .to(".intro-stage", { autoAlpha: 0, duration: 0.35 }, 3.95);
+  }
+  ScrollTrigger.refresh();
+  syncTourMode();
+  openFromLink();
+}
+// a shared link to a room (#walk-in-wardrobe) skips the film and opens the tour there
+function openFromLink() {
+  const i = stopFromHash(), st = walk.trigger;
+  if (i < 0 || !st || !smoother) return;
+  smoother.scrollTo(st.start + ((st.end - st.start) * i) / last, false);
+  tourMode(true);
+  scrollToStop(i, false);
+}
+// a reload that lands inside the tour settles on the nearest room
+function syncTourMode() {
+  const st = walk.trigger;
+  if (!st || smoother.scrollTop() < st.start - 1) return;
+  tourMode(true);
+  scrollToStop(Math.round(st.progress * last), false);
+}
+
+// ---------------------------------------------------------------- start
+setFinish(state.finish, false);
+await goTo("living");
+window.gsap ? intro() : window.addEventListener("load", intro);
+document.documentElement.classList.add("is-ready");
+if (new URLSearchParams(location.search).has("debug")) window.__tour = { viewer, goTo, state, walk, cache, scrollToStop, update, stepBy, stepper };
