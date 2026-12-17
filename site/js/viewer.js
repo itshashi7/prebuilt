@@ -117,7 +117,7 @@ export class PanoViewer {
     } else {
       t = await this.loader.loadAsync(url);
     }
-    t.addEventListener("dispose", () => (t.gone = true));   // a later sharpen skips a freed texture
+    t.addEventListener("dispose", () => { if (!t.swapping) t.gone = true; });   // a later sharpen skips a freed texture
     t.colorSpace = THREE.NoColorSpace;
     t.generateMipmaps = false;
     t.minFilter = THREE.LinearFilter;
@@ -339,7 +339,14 @@ export class PanoViewer {
       const job = this.uploads.shift();
       if (job.swap) {                              // a sharper picture for a texture already in use
         if (job.t.gone) job.swap.close?.();
-        else { const old = job.t.image; job.t.image = job.swap; job.t.needsUpdate = true; this.renderer.initTexture(job.t); old?.close?.(); this.dirty = true; }
+        else {
+          // a bigger picture needs new GPU storage: free the old (the texture object and every
+          // reference to it stay), then upload the new size
+          const old = job.t.image;
+          job.t.swapping = true; job.t.dispose(); job.t.swapping = false;
+          job.t.image = job.swap; job.t.needsUpdate = true; this.renderer.initTexture(job.t);
+          old?.close?.(); this.dirty = true;
+        }
       } else this.renderer.initTexture(job.t);
       job.res();
       if (!this.uploads.length) this.urgent = false;

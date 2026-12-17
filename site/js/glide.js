@@ -59,8 +59,9 @@ export class GlidePlayer {
 
   // the finish/light to load, and which glides matter most (nearest first)
   focus(variant, order) {
-    if (variant !== this.variant) { this.variant = variant; this._reset(); }
+    // the new order first: a light or finish with no rendered glides has nothing to load
     this.order = order.filter((k) => this.has(k, variant));
+    if (variant !== this.variant) { this.variant = variant; this._reset(); }
     this._pump();
   }
 
@@ -90,7 +91,7 @@ export class GlidePlayer {
   paused() { return false; }
 
   _pump() {
-    if (!this.variant || this.paused()) return;
+    if (!this.variant || !this.meta?.variants?.[this.variant]?.[this.set] || this.paused()) return;
     while (this.inflight.size < FETCHERS && !this.paused()) {
       const job = this._next();
       if (!job) return;

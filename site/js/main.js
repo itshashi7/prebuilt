@@ -1,8 +1,8 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180019";
-import { createPlan } from "./plan.js?v=202612180019";
-import { GlidePlayer } from "./glide.js?v=202612180019";
-import { mountOrb } from "./orb.js?v=202612180019";
-import { concept, finishes, views, products } from "./config.js?v=202612180019";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180026";
+import { createPlan } from "./plan.js?v=202612180026";
+import { GlidePlayer } from "./glide.js?v=202612180026";
+import { mountOrb } from "./orb.js?v=202612180026";
+import { concept, finishes, views, products } from "./config.js?v=202612180026";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -1001,17 +1001,22 @@ modeSwitch.addEventListener("click", async () => {
   const next = state.mode === "day" ? "night" : "day";
   modeSwitch.setAttribute("aria-checked", String(next === "night"));
   viewer.hurry();
+  let tex = null;
   try {
-    const tex = await asking(texFor(state.cam, next));
+    tex = await asking(texFor(state.cam, next));
+  } catch (err) {
+    // only a failed download is reported as one
+    console.error("night/day view failed to load", err);
+    modeSwitch.setAttribute("aria-checked", String(state.mode === "night"));
+    status(`The ${next} view didn't load. Check the connection.`);
+    setTimeout(() => status(null), 2500);
+  }
+  if (tex) {
     state.mode = next;
     document.documentElement.dataset.mode = next;
     if (reduceMotion) viewer.commit(tex, false); else await viewer.crossfade(tex, window.gsap, 0.9, false);
     overviewSrc();
     prefetchAround(walk.at);      // the other light's images are freed, this light's neighbours load
-  } catch {
-    modeSwitch.setAttribute("aria-checked", String(state.mode === "night"));
-    status("The night view didn't load. Check the connection.");
-    setTimeout(() => status(null), 2500);
   }
   modeBusy = false;
   tintBars();
