@@ -1,8 +1,8 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180026";
-import { createPlan } from "./plan.js?v=202612180026";
-import { GlidePlayer } from "./glide.js?v=202612180026";
-import { mountOrb } from "./orb.js?v=202612180026";
-import { concept, finishes, views, products } from "./config.js?v=202612180026";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180028";
+import { createPlan } from "./plan.js?v=202612180028";
+import { GlidePlayer } from "./glide.js?v=202612180028";
+import { mountOrb } from "./orb.js?v=202612180028";
+import { concept, finishes, views, products } from "./config.js?v=202612180028";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -43,13 +43,33 @@ const miniPlan = createPlan($("[data-mini-plan]"), layout, { mini: true, onSelec
 const hotspotLayer = $("[data-hotspots]");
 let hotspots = [];
 const tmp = {};
+// A doorway marker that would land under the room list, the title, the buttons, the plan or the
+// Next pill steps aside (fades out) until the view turns it clear, so the two never overlap.
+const keepOut = { at: 0, rects: [], origin: { x: 0, y: 0 } };
+function keepOutRects() {
+  const now = performance.now();
+  if (now - keepOut.at > 300) {
+    keepOut.at = now;
+    const c = $(".pano").getBoundingClientRect();
+    keepOut.origin = { x: c.left, y: c.top };
+    keepOut.rects = [".walk-rail:not(.is-cramped)", ".room-title", ".tour-actions", "[data-plan-card]", "[data-walk-next]:not([hidden])", ".finish-switch"]
+      .map((q) => $(q)).filter(Boolean).map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+  }
+  return keepOut.rects;
+}
+const blocked = (h, x, y) => {
+  const rects = keepOutRects(), ox = keepOut.origin.x, oy = keepOut.origin.y, m = 8;
+  const l = ox + x - 15, t = oy + y - 15, r = l + (h.w || 120), b = t + 30;
+  return rects.some((z) => l < z.right + m && r > z.left - m && t < z.bottom + m && b > z.top - m);
+};
 const viewer = new PanoViewer($(".pano"), {
   onChange(v) {
     for (const h of hotspots) {
       v.project(h.u, h.v, tmp);
+      const show = tmp.visible && !blocked(h, tmp.x, tmp.y);
       h.el.style.transform = `translate(${tmp.x}px, ${tmp.y}px)`;
-      h.el.classList.toggle("is-hidden", !tmp.visible);
-      h.el.tabIndex = tmp.visible ? 0 : -1;
+      h.el.classList.toggle("is-hidden", !show);
+      h.el.tabIndex = show ? 0 : -1;
     }
     miniPlan.setHeading(v.u);
   },
@@ -100,7 +120,7 @@ function buildHotspots() {
     el.setAttribute("aria-label", `Go to ${views[l.to].title}`);
     el.addEventListener("click", () => goTo(l.to, u));
     hotspotLayer.appendChild(el);
-    return { el, u, v };
+    return { el, u, v, w: el.offsetWidth };
   });
 }
 
