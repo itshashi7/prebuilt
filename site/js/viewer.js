@@ -102,11 +102,7 @@ export class PanoViewer {
   async sharpen(tex, entryA, entryB) {
     const big = (e) => this.pickSize(e);
     if (big(entryA) === entryA["2k"]) return;
-    const bitmap = async (url) => {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`${r.status} ${url}`);
-      return createImageBitmap(await r.blob(), { imageOrientation: "flipY" });
-    };
+    const bitmap = async (url) => createImageBitmap(await this._blob(url), { imageOrientation: "flipY" });
     const [a, b] = await Promise.all([bitmap(big(entryA)), bitmap(big(entryB))]);
     await Promise.all([[tex.A, a], [tex.B, b]].map(([t, bm]) => new Promise((res) => this.uploads.push({ t, res, swap: bm }))));
   }
@@ -114,9 +110,7 @@ export class PanoViewer {
   async _decode(url) {
     let t;
     if (typeof createImageBitmap === "function") {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`${r.status} ${url}`);
-      const bm = await createImageBitmap(await r.blob(), { imageOrientation: "flipY" });
+      const bm = await createImageBitmap(await this._blob(url), { imageOrientation: "flipY" });
       t = new THREE.Texture(bm);
       t.flipY = false;                 // flipped while decoding: an ImageBitmap cannot be flipped on upload
       t.needsUpdate = true;
@@ -129,6 +123,14 @@ export class PanoViewer {
     t.minFilter = THREE.LinearFilter;
     t.anisotropy = 1;
     return t;
+  }
+
+  // the page may share one download per file between this viewer and its background warm-up
+  async _blob(url) {
+    if (this.blobFor) return this.blobFor(url);
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${r.status} ${url}`);
+    return r.blob();
   }
 
   _upload(t) { return new Promise((res) => this.uploads.push({ t, res })); }

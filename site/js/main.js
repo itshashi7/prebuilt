@@ -1,8 +1,8 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180009";
-import { createPlan } from "./plan.js?v=202612180009";
-import { GlidePlayer } from "./glide.js?v=202612180009";
-import { mountOrb } from "./orb.js?v=202612180009";
-import { concept, finishes, views, products } from "./config.js?v=202612180009";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180013";
+import { createPlan } from "./plan.js?v=202612180013";
+import { GlidePlayer } from "./glide.js?v=202612180013";
+import { mountOrb } from "./orb.js?v=202612180013";
+import { concept, finishes, views, products } from "./config.js?v=202612180013";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -128,8 +128,28 @@ function status(text, canRetry = false) {
 // The walkthrough keeps the rooms around the current one decoded on the GPU, so a step can
 // start the moment the scroll does. Everything else is freed.
 const cache = new Map();   // "id:mode" -> { p: Promise, tex }
-// files already downloaded (by the warm-up below): those decode straight from the browser cache
+// files already downloaded (by the warm-up below): those decode straight from memory
 const warm = new Set();
+// one download per file, shared by the viewer and the warm-up: a room clicked while its file is
+// still warming waits for that same download instead of starting a second one
+const files = new Map();   // url -> Promise<Blob>
+function getFile(url, low = false) {
+  let p = files.get(url);
+  if (!p) {
+    p = fetch(url, { priority: low ? "low" : "high" }).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); });
+    p.then(() => warm.add(url), () => files.delete(url));
+    files.set(url, p);
+  }
+  return p;
+}
+viewer.blobFor = (url) => getFile(url);
+// while a room or light you asked for is loading, the warm-up holds back so it gets all the bandwidth
+let asked = 0;
+function asking(p) {
+  asked++;
+  p.finally(() => { asked--; pumpWarm(); }).catch(() => {});
+  return p;
+}
 function texFor(id, mode = state.mode) {
   const key = `${id}:${mode}`;
   let e = cache.get(key);
@@ -157,16 +177,16 @@ function texFor(id, mode = state.mode) {
 const warmQueue = [];
 let warming = 0;
 function warmFiles(urls, front = false) {
-  const fresh = urls.filter((u) => u && !warm.has(u) && !warmQueue.includes(u));
+  const fresh = urls.filter((u) => u && !files.has(u) && !warmQueue.includes(u));
   front ? warmQueue.unshift(...fresh) : warmQueue.push(...fresh);
   pumpWarm();
 }
 function pumpWarm() {
-  while (warming < 2 && warmQueue.length) {
+  while (!asked && warming < 2 && warmQueue.length) {
     const url = warmQueue.shift();
+    if (files.has(url)) continue;               // already downloading or done
     warming++;
-    fetch(url, { priority: "low" }).then((r) => r.ok && r.blob()).then(() => warm.add(url), () => {})
-      .finally(() => { warming--; pumpWarm(); });
+    getFile(url, true).catch(() => {}).finally(() => { warming--; pumpWarm(); });
   }
 }
 function warmEverything() {
@@ -272,7 +292,7 @@ async function goTo(id, keepU = null) {
   const slow = setTimeout(() => status(`Loading ${views[id].title.toLowerCase()}`), 350);
   let tex;
   try {
-    tex = await texFor(id);
+    tex = await asking(texFor(id));
   } catch {
     clearTimeout(slow);
     status(`${views[id].title} didn't load. Check the connection.`, true);
@@ -951,7 +971,7 @@ modeSwitch.addEventListener("click", async () => {
   modeSwitch.setAttribute("aria-checked", String(next === "night"));
   viewer.hurry();
   try {
-    const tex = await texFor(state.cam, next);
+    const tex = await asking(texFor(state.cam, next));
     state.mode = next;
     document.documentElement.dataset.mode = next;
     if (reduceMotion) viewer.commit(tex, false); else await viewer.crossfade(tex, window.gsap, 0.9, false);
