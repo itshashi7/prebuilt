@@ -30,6 +30,7 @@ export class GlidePlayer {
     this.drawn = "";
     this.listeners = new Set();
     this._coarse = new Map();
+    this.cursor = new Map();      // segment -> how far its coarse-to-fine order is fully fetched
     this.set = null;
     const size = () => {
       const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -52,7 +53,7 @@ export class GlidePlayer {
 
   _reset() {
     for (const bm of this.bitmaps.values()) bm.close();
-    this.blobs.clear(); this.bitmaps.clear(); this.inflight.clear(); this.decoding.clear(); this.pinned.clear();
+    this.blobs.clear(); this.bitmaps.clear(); this.inflight.clear(); this.decoding.clear(); this.pinned.clear(); this.cursor.clear();
     this.drawn = "";
     this._pump();
   }
@@ -77,11 +78,18 @@ export class GlidePlayer {
     return out;
   }
 
+  // the next frame to fetch. Each glide keeps a cursor into its coarse-to-fine order, so a glide
+  // already fetched is skipped at once (rescanning every frame of every glide after each download
+  // showed up as ~10 ms of the main thread in a trace)
   _next() {
     for (const k of this.order) {
-      for (const i of this._coarseOrder(this.count(k))) {
-        const key = `${k}:${i}`;
-        if (!this.blobs.has(key) && !this.inflight.has(key)) return [k, i];
+      const o = this._coarseOrder(this.count(k));
+      let c = this.cursor.get(k) || 0;
+      while (c < o.length && this.blobs.has(`${k}:${o[c]}`)) c++;
+      this.cursor.set(k, c);
+      for (let j = c; j < o.length; j++) {
+        const key = `${k}:${o[j]}`;
+        if (!this.blobs.has(key) && !this.inflight.has(key)) return [k, o[j]];
       }
     }
     return null;

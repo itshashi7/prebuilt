@@ -54,14 +54,19 @@ export class PanoViewer {
     this.textures = { A: null, B: null };
     this.loader = new THREE.TextureLoader();
     this.uploads = []; this.quietAt = 0; this.urgent = false;
+    this._strip = new THREE.Texture(); this._strip.flipY = false; this._at = new THREE.Vector2(); this._box = new THREE.Box2();
+    this.live = new Set();       // room textures on the GPU, re-uploaded if the GPU context is lost
+    this.stripsOK = this._testStrips();   // resolves false where strip uploads come out wrong
 
     const geo = new THREE.SphereGeometry(R, 96, 64);
     geo.scale(-1, 1, 1);
     // Textures stay in NoColorSpace and the shader passes values straight through,
-    // so the JPEG's sRGB pixels reach the screen unchanged.
+    // so the JPEG's sRGB pixels reach the screen unchanged. Pictures are stored top row first (not
+    // flipped while decoding: Chrome does that flip on the main thread, 20-60 ms a picture on a
+    // phone), so the shader reads them upside down instead, which costs nothing.
     const makeMat = (u, transparent) => new THREE.ShaderMaterial({
       uniforms: u, transparent, depthWrite: false, depthTest: false,
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = vec2(uv.x, 1.0 - uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform sampler2D texA; uniform sampler2D texB; uniform float mixAB; uniform float veil; uniform float alpha; varying vec2 vUv;
         void main(){ vec3 a = texture2D(texA, vUv).rgb; vec3 b = texture2D(texB, vUv).rgb;
           vec3 c = mix(a, b, mixAB); c = mix(c, vec3(0.133,0.145,0.165), veil); gl_FragColor = vec4(c, alpha); }`,
@@ -76,9 +81,59 @@ export class PanoViewer {
     this.scene.add(this.sphere, this.nextSphere);
 
     this._bindInput();
-    this.resize();
-    window.addEventListener("resize", () => this.resize());
+    this.measure();
+    window.addEventListener("resize", () => this.measure());
+    new ResizeObserver(() => this.measure()).observe(canvas);
     this.renderer.setAnimationLoop(() => this._tick());
+    // iOS drops the GPU context under memory pressure. Room textures keep no decoded picture once
+    // they are on the GPU, so when the context comes back each one is decoded again from its
+    // downloaded file (no network) and re-uploaded into the same texture, current room first.
+    canvas.addEventListener("webglcontextlost", () => { this.lost = true; });
+    canvas.addEventListener("webglcontextrestored", () => this._restore());
+  }
+
+  // Strip uploads copy a band out of a decoded picture, which relies on the browser honouring
+  // UNPACK_SKIP_ROWS for pictures. Checked once on a tiny two-colour picture (red rows on top, blue
+  // below) uploaded in two bands and read back; if it comes out wrong, pictures go up whole as before.
+  async _testStrips() {
+    try {
+      const c = document.createElement("canvas"); c.width = 4; c.height = 4;
+      const x = c.getContext("2d"); x.fillStyle = "#f00"; x.fillRect(0, 0, 4, 2); x.fillStyle = "#00f"; x.fillRect(0, 2, 4, 2);
+      const bm = await createImageBitmap(c);
+      const r = this.renderer, gl = r.getContext();
+      const t = new THREE.DataTexture(null, 4, 4); t.source.dataReady = false; t.needsUpdate = true;
+      r.initTexture(t);
+      const src = new THREE.Texture(bm); src.flipY = false;
+      const box = new THREE.Box2(new THREE.Vector2(0, 2), new THREE.Vector2(4, 4));
+      r.copyTextureToTexture(src, t, box, new THREE.Vector2(0, 2));
+      box.min.set(0, 0); box.max.set(4, 2);
+      r.copyTextureToTexture(src, t, box, new THREE.Vector2(0, 0));
+      const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, r.properties.get(t).__webglTexture, 0);
+      const px = new Uint8Array(16 * 4); gl.readPixels(0, 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+      r.resetState(); t.dispose(); bm.close();
+      const red = (i) => px[i * 4] > 200 && px[i * 4 + 2] < 60, blue = (i) => px[i * 4 + 2] > 200 && px[i * 4] < 60;
+      return red(0) && red(5) && blue(8) && blue(15);       // row 0 and 1 red, rows 2 and 3 blue
+    } catch { return false; }
+  }
+
+  async _restore() {
+    this.lost = false;
+    for (const j of this.uploads) { j.alloc = false; j.y = 0; }      // half-uploaded: start again
+    const shown = new Set([this.uniforms.texA.value, this.uniforms.texB.value]);
+    const todo = [...this.live].filter((t) => t.userData.url && !t.userData.full)   // decoded ones are still queued
+      .sort((a, b) => shown.has(b) - shown.has(a));
+    this.hurry();
+    for (const t of todo) {
+      try {
+        const full = await createImageBitmap(await this._blob(t.userData.url));
+        if (t.gone) { full.close(); continue; }
+        t.userData.full = full;
+        this.uploads.push({ t, res: () => { this.dirty = true; } });
+      } catch { /* the room is fetched again when next asked for */ }
+    }
+    this.dirty = true;
   }
 
   // Phones and older GPUs get the 2048 file; large screens with room for 4096 get the 4k file.
@@ -98,27 +153,66 @@ export class PanoViewer {
     await Promise.all([this._upload(A), this._upload(B)]);
     return { A, B };
   }
-  // A room first shown from its 2k files gets its full-size pictures swapped into the same
-  // textures once they arrive: the same view, only sharper, with no second fade or walk.
+  // A room first shown from its 2k files gets its full-size pictures once they arrive: they are
+  // uploaded into new textures on the side and swapped in only when both are complete, so the view
+  // just gets sharper, with no second fade or walk and never a half-loaded picture.
   async sharpen(tex, entryA, entryB) {
     const big = (e) => this.pickSize(e);
     if (big(entryA) === entryA["2k"]) return;
-    const bitmap = async (url) => createImageBitmap(await this._blob(url), { imageOrientation: "flipY" });
-    const [a, b] = await Promise.all([bitmap(big(entryA)), bitmap(big(entryB))]);
-    await Promise.all([[tex.A, a], [tex.B, b]].map(([t, bm]) => new Promise((res) => this.uploads.push({ t, res, swap: bm }))));
+    const [a, b] = await Promise.all([this._decode(big(entryA)), this._decode(big(entryB))]);
+    await Promise.all([this._upload(a), this._upload(b)]);
+    for (const [k, nt] of [["A", a], ["B", b]]) {
+      const old = tex[k];
+      if (old.gone) { nt.dispose(); continue; }         // the room was freed meanwhile
+      tex[k] = nt;                                      // every holder of this pair sees the sharp one
+      for (const u of [this.uniforms, this.nextUniforms]) {
+        if (u.texA.value === old) u.texA.value = nt;
+        if (u.texB.value === old) u.texB.value = nt;
+      }
+      old.dispose();
+    }
+    this.dirty = true;
   }
 
+  // A 4096 x 2048 picture sent to the GPU in one call blocks the page for 18-136 ms (measured), which
+  // shows as a stutter in a walk or a drag. So each picture is decoded off the main thread, then
+  // uploaded 256 rows at a time, a few strips per frame, into storage allocated up front (1-2 ms per
+  // strip on a laptop). The decoded picture is freed as soon as it is on the GPU, so no full-size
+  // copy of a room stays in memory (that used to be 32 MB per 4k picture for as long as it was cached).
+  // (Cutting the decoded picture into strip bitmaps instead costs ~15 ms on the main thread.)
   async _decode(url) {
     let t;
     if (typeof createImageBitmap === "function") {
-      const bm = await createImageBitmap(await this._blob(url), { imageOrientation: "flipY" });
-      t = new THREE.Texture(bm);
-      t.flipY = false;                 // flipped while decoding: an ImageBitmap cannot be flipped on upload
+      const [blob, strips] = await Promise.all([this._blob(url), this.stripsOK]);
+      const [full, thumb] = await Promise.all([
+        createImageBitmap(blob),
+        // a tiny copy for the phone toolbar tint (main.js reads the room's colour from it)
+        createImageBitmap(blob, { resizeWidth: 32, resizeHeight: 16, resizeQuality: "low" }).catch(() => null),
+      ]);
+      if (strips) {
+        t = new THREE.DataTexture(null, full.width, full.height);
+        t.source.dataReady = false;    // allocate the storage only; the strips fill it
+        t.userData.full = full;
+        t.userData.url = url;
+        this.live.add(t);
+      } else {
+        t = new THREE.Texture(full);   // the picture goes up whole and stays with the texture
+        t.needsUpdate = true;
+      }
+      t.userData.thumb = thumb;
+      t.magFilter = THREE.LinearFilter;
       t.needsUpdate = true;
     } else {
       t = await this.loader.loadAsync(url);
     }
-    t.addEventListener("dispose", () => { if (!t.swapping) t.gone = true; });   // a later sharpen skips a freed texture
+    t.flipY = false;                   // top row first, like the decoded pictures (see the shader)
+    t.addEventListener("dispose", () => {
+      t.gone = true;                   // a pending upload or a later sharpen skips a freed texture
+      this.live.delete(t);
+      t.userData.full?.close?.(); t.userData.full = null;
+      if (!t.isDataTexture) t.image?.close?.();          // the whole-picture fallback keeps its bitmap
+      t.userData.thumb?.close?.(); t.userData.thumb = null;
+    });
     t.colorSpace = THREE.NoColorSpace;
     t.generateMipmaps = false;
     t.minFilter = THREE.LinearFilter;
@@ -255,21 +349,29 @@ export class PanoViewer {
   project(u, v, out) {
     const d = dirFromUV(u, v).multiplyScalar(R * 0.9);
     d.project(this.camera);
-    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const w = this.cw, h = this.ch;
     out.x = (d.x * 0.5 + 0.5) * w; out.y = (-d.y * 0.5 + 0.5) * h; out.visible = d.z < 1 && Math.abs(d.x) < 1.2 && Math.abs(d.y) < 1.2;
     return out;
   }
 
+  // The canvas size is read from the page only when it changes (measure()). Reading clientWidth on
+  // every frame, as marker placement and the walk's turn used to, forced a style recalculation each
+  // time, right after the frame's own style writes: about 2 per frame on a phone (trace).
+  measure() {
+    this.cw = this.canvas.clientWidth; this.ch = this.canvas.clientHeight;
+    this.resize();
+  }
+
   resize() {
-    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const w = this.cw, h = this.ch;
     if (!w || !h) return;
-    this.renderer.setSize(w, h, false);
+    if (w !== this._sw || h !== this._sh) { this.renderer.setSize(w, h, false); this._sw = w; this._sh = h; }
     this.camera.aspect = w / h;
     this._applyFov();
   }
 
   _applyFov() {
-    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const w = this.cw, h = this.ch;
     // game-like field of view, the exact framing of the rendered glides (see frameSet), cover-fitted:
     // 60 deg vertical on 16:9 screens, the full 91.5 deg height on upright phones. So a glide's first
     // and last frame match the 360 view pixel for pixel.
@@ -285,7 +387,7 @@ export class PanoViewer {
     let down = false, lx = 0, ly = 0, lt = 0;
     const pts = new Map();
     let pinch0 = 0, fov0 = this.fov, twoMode = null, cy0 = 0, cyLast = 0;
-    const degPerPx = () => this.camera.fov / c.clientHeight;
+    const degPerPx = () => this.camera.fov / (this.ch || 1);
     c.addEventListener("pointerdown", (e) => {
       if (this.locked) return;
       c.setPointerCapture(e.pointerId); pts.set(e.pointerId, e);
@@ -335,21 +437,34 @@ export class PanoViewer {
   zoomTo(f) { this.fov = Math.min(75, Math.max(35, f)); this.resize(); }
   nudge(du, dv = 0) { if (this.locked) return; this.u += du; this.v = Math.min(0.92, Math.max(0.08, this.v + dv)); this.dirty = true; }
 
+  // one strip of a picture to the GPU; true once the whole picture is there
+  _uploadStep(job) {
+    const t = job.t;
+    if (t.gone) return true;
+    const full = t.userData.full;
+    if (!full) { this.renderer.initTexture(t); return true; }          // old browsers: all at once
+    if (!job.alloc) { this.renderer.initTexture(t); job.alloc = true; job.y = 0; return false; }
+    const h = Math.min(256, full.height - job.y);
+    this._strip.image = full;
+    this._box.min.set(0, job.y); this._box.max.set(full.width, job.y + h);
+    this.renderer.copyTextureToTexture(this._strip, t, this._box, this._at.set(0, job.y));
+    this._strip.image = null;
+    job.y += h;
+    if (job.y < full.height) return false;
+    full.close(); t.userData.full = null;
+    return true;
+  }
+
   _tick() {
+    if (this.lost) return;                       // nothing reaches the GPU until it is back
     if (this.uploads.length && (this.urgent || performance.now() >= this.quietAt)) {
-      const job = this.uploads.shift();
-      if (job.swap) {                              // a sharper picture for a texture already in use
-        if (job.t.gone) job.swap.close?.();
-        else {
-          // a bigger picture needs new GPU storage: free the old (the texture object and every
-          // reference to it stay), then upload the new size
-          const old = job.t.image;
-          job.t.swapping = true; job.t.dispose(); job.t.swapping = false;
-          job.t.image = job.swap; job.t.needsUpdate = true; this.renderer.initTexture(job.t);
-          old?.close?.(); this.dirty = true;
-        }
-      } else this.renderer.initTexture(job.t);
-      job.res();
+      // one strip per frame, two when a walk or a click is waiting on this picture. Counted, not
+      // timed: the call returns at once but the GPU process does the copy afterwards, and a few
+      // strips more per frame showed up there as 30-60 ms frames (trace)
+      for (let n = this.urgent ? 2 : 1; n > 0 && this.uploads.length; n--) {
+        const job = this.uploads[0];
+        if (this._uploadStep(job)) { this.uploads.shift(); job.res(); }
+      }
       if (!this.uploads.length) this.urgent = false;
     }
     if (Math.abs(this.vel) > 1e-5) { this.u += this.vel; this.vel *= 0.82; this.dirty = true; }

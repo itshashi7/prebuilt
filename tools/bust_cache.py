@@ -4,7 +4,7 @@ V = time.strftime("%Y%m%d%H%M")
 
 p = SITE + '/index.html'; t = open(p, encoding='utf-8').read()
 t = re.sub(r'css/site\.css(\?v=\w+)?', f'css/site.css?v={V}', t)
-t = re.sub(r'js/main\.js(\?v=\w+)?', f'js/main.js?v={V}', t)
+t = re.sub(r'js/(main|viewer|plan|config|glide|orb)\.js(\?v=\w+)?', lambda m: f'js/{m.group(1)}.js?v={V}', t)   # incl. modulepreload links
 open(p, 'w', encoding='utf-8').write(t)
 
 p = SITE + '/js/main.js'; t = open(p, encoding='utf-8').read()

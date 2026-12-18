@@ -1,8 +1,8 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180824";
-import { createPlan } from "./plan.js?v=202612180824";
-import { GlidePlayer } from "./glide.js?v=202612180824";
-import { mountOrb } from "./orb.js?v=202612180824";
-import { concept, finishes, views, products } from "./config.js?v=202612180824";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612182031";
+import { createPlan } from "./plan.js?v=202612182031";
+import { GlidePlayer } from "./glide.js?v=202612182031";
+import { mountOrb } from "./orb.js?v=202612182031";
+import { concept, finishes, views, products } from "./config.js?v=202612182031";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -26,12 +26,14 @@ const lite = params.has("lite") || crashedLast || (navigator.deviceMemory || 8) 
 // phones keep less in memory: 2k room pictures and a shorter decode window for films and glides
 const phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
 
-const optional = (url) => fetch(url, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+// started by index.html while the scripts load (fetched here if that didn't happen)
+const early = window.__data || ["layout", "panos", "overview", "glide"].map((n) => fetch(`data/${n}.json`, { cache: "no-cache" }));
+const optional = (p) => p.then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const [layout, panos, overview, glideMeta] = await Promise.all([
-  fetch("data/layout.json", { cache: "no-cache" }).then((r) => r.json()),
-  fetch("data/panos.json", { cache: "no-cache" }).then((r) => r.json()),
-  optional("data/overview.json"),
-  optional("data/glide.json"),
+  early[0].then((r) => r.json()),
+  early[1].then((r) => r.json()),
+  optional(early[2]),
+  optional(early[3]),
 ]);
 
 // ---------------------------------------------------------------- concept and credit (About card)
@@ -84,9 +86,10 @@ const viewer = new PanoViewer($(".pano"), {
     for (const h of hotspots) {
       v.project(h.u, h.v, tmp);
       const show = tmp.visible && !blocked(h, tmp.x, tmp.y);
-      h.el.style.transform = `translate(${tmp.x}px, ${tmp.y}px)`;
-      h.el.classList.toggle("is-hidden", !show);
-      h.el.tabIndex = show ? 0 : -1;
+      // written only when they change: each write restyles the marker
+      const tf = `translate(${tmp.x.toFixed(1)}px, ${tmp.y.toFixed(1)}px)`;
+      if (h.tf !== tf) { h.tf = tf; h.el.style.transform = tf; }
+      if (h.show !== show) { h.show = show; h.el.classList.toggle("is-hidden", !show); h.el.tabIndex = show ? 0 : -1; }
     }
     miniPlan.setHeading(v.u);
   },
@@ -486,7 +489,7 @@ function scrubEnd(pick) {
   setTimeout(() => (scrub.eat = false), 400);
   rail.classList.remove("is-scrub");
   railStops.forEach((b) => b.classList.remove("is-target"));
-  updateWalkUI.near = null; railStops.forEach((b) => delete b.dataset.d); updateWalkUI();   // sizes follow the walk again
+  updateWalkUI.near = null; railStops.forEach((b) => (b._d = null)); updateWalkUI();   // sizes follow the walk again
   if (pick && scrub.target >= 0 && scrub.target !== walk.at) goToStop(scrub.target);
   scrub.target = -1;
 }
@@ -542,10 +545,13 @@ addEventListener("resize", placeRail);
 function updateWalkUI() {
   const near = walk.hop ? Math.round(walk.s) : walk.at;
   if (near !== updateWalkUI.near) { updateWalkUI.near = near; railStops.forEach((b, i) => b.toggleAttribute("aria-current", i === near)); }
-  // each dot's distance from where you are: sizes and names follow the walk continuously
+  // each dot's distance from where you are: sizes and names follow the walk continuously (in steps
+  // of 0.02, too small to see, so the dots restyle every few frames of a walk rather than every one)
+  const walking = !!(walk.hop || walk.ticking);
+  if (walking !== updateWalkUI.walking) { updateWalkUI.walking = walking; rail.classList.toggle("is-walking", walking); }
   if (!scrub.on) railStops.forEach((b, i) => {
-    const d = Math.min(3, Math.abs(i - walk.s)).toFixed(3);
-    if (b.dataset.d !== d) { b.dataset.d = d; b.style.setProperty("--d", d); }
+    const d = (Math.round(Math.min(3, Math.abs(i - walk.s)) * 50) / 50).toFixed(2);
+    if (b._d !== d) { b._d = d; b.style.setProperty("--d", d); }
   });
   const next = walk.at + 1;
   if (nextBtn.hidden !== (walk.at >= last)) { nextBtn.hidden = walk.at >= last; placeRail(); }
@@ -627,7 +633,8 @@ const tintCtx = tintCanvas.getContext("2d", { willReadFrequently: true });
 const tintCache = new WeakMap();
 const themeMeta = $('meta[name="theme-color"]');
 function roomEdgeColour() {
-  const im = (viewer.textures[state.finish] || viewer.textures.A)?.image;
+  const t = viewer.textures[state.finish] || viewer.textures.A;
+  const im = t?.userData.thumb || t?.image;       // the viewer keeps a 32 x 16 copy of each room
   if (!im || !im.width) return null;
   let c = tintCache.get(im);
   if (!c) {

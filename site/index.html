@@ -9,13 +9,25 @@
   <meta name="description" content="Prebuilt, a concept: walk through a finished apartment before it is built, switch between two finishes, and see it by day and by night." />
   <link rel="preload" href="fonts/switzer-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/switzer-300.woff2" as="font" type="font/woff2" crossorigin />
-  <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="css/site.css?v=202612180824" />
+  <script>document.documentElement.classList.add("js");
+    // the plan and picture lists start downloading now, alongside the scripts (main.js picks them up)
+    window.__data = ["layout", "panos", "overview", "glide"].map((n) => fetch(`data/${n}.json`, { cache: "no-cache" }));</script>
+  <link rel="stylesheet" href="css/site.css?v=202612182031" />
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+  <!-- every module main.js needs, fetched at once instead of one round trip per level of imports -->
+  <link rel="modulepreload" href="vendor/three.module.min.js" />
+  <link rel="modulepreload" href="vendor/three.core.js" />
+  <link rel="modulepreload" href="js/viewer.js?v=202612182031" />
+  <link rel="modulepreload" href="js/plan.js?v=202612182031" />
+  <link rel="modulepreload" href="js/glide.js?v=202612182031" />
+  <link rel="modulepreload" href="js/orb.js?v=202612182031" />
+  <link rel="modulepreload" href="js/config.js?v=202612182031" />
+  <link rel="modulepreload" href="vendor/thinking-orbs/engine.es.js" />
+  <link rel="modulepreload" href="vendor/thinking-orbs/index-B8WsUNf5.js" />
   <script src="vendor/gsap.min.js" defer></script>
   <script src="vendor/ScrollTrigger.min.js" defer></script>
   <script src="vendor/ScrollSmoother.min.js" defer></script>
-  <script type="module" src="js/main.js?v=202612180824"></script>
+  <script type="module" src="js/main.js?v=202612182031"></script>
 </head>
 <body>
   <header class="brandbar">
