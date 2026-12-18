@@ -826,3 +826,19 @@ html.js .intro-line[data-step="2"], html.js .intro-line[data-step="3"] { opacity
   html.js .intro-plan :is(.plan-labels, .plan-rooms, .plan-cams, .plan-detail) { opacity: 0; visibility: hidden; }
   html.js .intro-plan .plan-wall { stroke-dasharray: 1; stroke-dashoffset: 1; }
 }
+
+/* shown once after a crash: the visit opened in light mode (main.js) */
+.lite-note {
+  position: fixed; z-index: 40; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+  translate: -50% 12px; opacity: 0; width: min(92vw, 520px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 16px; border-radius: 18px;
+  background: var(--mat-thick, rgba(32, 35, 40, 0.92)); -webkit-backdrop-filter: var(--mat-filter); backdrop-filter: var(--mat-filter);
+  border: 0.5px solid var(--hairline); box-shadow: var(--mat-shadow);
+  font-size: 0.88rem; line-height: 1.35; color: var(--plaster);
+  transition: opacity 260ms var(--ease-out), translate 260ms var(--ease-out);
+}
+.lite-note.is-on { opacity: 1; translate: -50% 0; }
+.lite-note span { flex: 1; }
+.lite-note .text-button { white-space: nowrap; font-size: 0.88rem; font-weight: 600; }
+.lite-note .icon-button { flex: none; }
+@media (prefers-reduced-motion: reduce) { .lite-note { transition: none; } }

@@ -1,13 +1,30 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180033";
-import { createPlan } from "./plan.js?v=202612180033";
-import { GlidePlayer } from "./glide.js?v=202612180033";
-import { mountOrb } from "./orb.js?v=202612180033";
-import { concept, finishes, views, products } from "./config.js?v=202612180033";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612180824";
+import { createPlan } from "./plan.js?v=202612180824";
+import { GlidePlayer } from "./glide.js?v=202612180824";
+import { mountOrb } from "./orb.js?v=202612180824";
+import { concept, finishes, views, products } from "./config.js?v=202612180824";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------------------------------------------------------------- crash recovery and light mode
+// The page notes that it is open, and clears the note when it is closed, hidden or reloaded. If
+// the note is still there on the next visit, the last visit ended in a crash (on a phone, almost
+// always memory), so this one opens in light mode: smaller pictures, fewer frames kept ready and
+// no background loading of other rooms. ?lite forces it; a button on the notice goes back to full
+// quality (and a further crash would bring light mode back).
+const ALIVE = "prebuilt-open";
+const params = new URLSearchParams(location.search);
+let crashedLast = false;
+try { crashedLast = localStorage.getItem(ALIVE) === "1"; localStorage.setItem(ALIVE, "1"); } catch { /* private mode */ }
+const markClosed = () => { try { localStorage.setItem(ALIVE, "0"); } catch {} };
+addEventListener("pagehide", markClosed);
+document.addEventListener("visibilitychange", () => { if (document.hidden) markClosed(); else try { localStorage.setItem(ALIVE, "1"); } catch {} });
+const lite = params.has("lite") || crashedLast || (navigator.deviceMemory || 8) <= 2;
+// phones keep less in memory: 2k room pictures and a shorter decode window for films and glides
+const phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
 
 const optional = (url) => fetch(url, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const [layout, panos, overview, glideMeta] = await Promise.all([
@@ -74,6 +91,7 @@ const viewer = new PanoViewer($(".pano"), {
     miniPlan.setHeading(v.u);
   },
 });
+viewer.small = lite || phone;   // 2k room pictures (see pickSize)
 // ---------------------------------------------------------------- gesture guide
 // The first time the tour comes into view: how to walk, then how to look, twice over, drawn
 // as the gesture itself. The first touch, drag, wheel turn or key press ends it.
@@ -289,6 +307,7 @@ const stopName = (i) => (i === last ? "Whole home" : views[route[i].id].title);
 const glide = new GlidePlayer($("[data-glide]"), glideMeta, frameSet);
 glide.paused = () => asked > 0;   // glide frames wait while a room or light you asked for loads
 glide.signal = () => bg.signal;
+if (lite || phone) { glide.ahead = lite ? 4 : 8; glide.behind = lite ? 1 : 2; }   // fewer decoded frames kept ready
 const glideVariant = () => `${state.mode}_${state.finish}`;
 glide.onLoad(() => { if (walk.hop?.glide) update(); });   // frames arriving mid-walk sharpen it at once
 const glideFor = (k) => !reduceMotion && glideMeta && k >= 0 && k < (glideMeta.segments?.length || 0)
@@ -1110,16 +1129,41 @@ async function loadFilm() {
   // the 9:16 cut for upright screens, 16:9 otherwise (older films only have one size set)
   const tpl = meta[frameSet(innerWidth, innerHeight).name] || meta.lg;
   const ver = meta.version ? `?v=${meta.version}` : "";
-  // frames are fetched and decoded in the background into bitmaps, so scrolling never
-  // waits on a JPEG decode
-  const imgs = new Array(meta.count).fill(null);
+  // Frames are downloaded in the background and kept compressed (about 120 KB each). Only the
+  // handful around the playhead are decoded (about 6 MB each on a phone), so the whole film never
+  // sits in memory at once: decoding all 144 frames up front needs over 800 MB, more than iOS
+  // allows a Safari tab, which is what crashed it.
+  const n = meta.count;
+  const blobs = new Array(n).fill(null);
+  const bms = new Map();          // frame -> ImageBitmap, near the playhead only
+  const decoding = new Set();
+  const AHEAD = lite ? 3 : phone ? 5 : 10, BEHIND = lite ? 2 : phone ? 3 : 4;
+  let head = 0;
+  const near = (i) => i === 0 || i === n - 1 || (i >= Math.floor(head) - BEHIND && i <= Math.floor(head) + 1 + AHEAD);
+  function decodeAround() {
+    for (const [i, bm] of bms) if (!near(i)) { bm.close(); bms.delete(i); }
+    const h = Math.floor(head), want = [h, h + 1, 0, n - 1];
+    for (let d = 2; d <= AHEAD + 1; d++) want.push(h + d);
+    for (let d = 1; d <= BEHIND; d++) want.push(h - d);
+    for (const i of want) {
+      if (decoding.size >= 2) return;
+      if (i < 0 || i >= n || !blobs[i] || bms.has(i) || decoding.has(i)) continue;
+      decoding.add(i);
+      const opts = lite ? { resizeWidth: Math.max(1, Math.round(canvas.width * 0.75)), resizeQuality: "medium" } : undefined;
+      (opts ? createImageBitmap(blobs[i], opts) : createImageBitmap(blobs[i])).then((bm) => {
+        if (!near(i)) { bm.close(); return; }
+        bms.set(i, bm);
+        if (Math.abs(i - head) < 2 || i === 0) { last = -1; draw(head); }
+      }, () => {}).finally(() => { decoding.delete(i); decodeAround(); });
+    }
+  }
   const load = async (i) => {
     for (let tries = 0; tries < 4; tries++) {
       try {
         while (asked) await new Promise((r) => setTimeout(r, 120));   // a room you asked for goes first
         const r = await fetch(tpl.replace("{n}", String(i + 1).padStart(3, "0")) + ver, { priority: i ? "low" : "high", signal: bg.signal });
-        imgs[i] = await createImageBitmap(await r.blob());
-        if (i === 0) draw(0);
+        blobs[i] = await r.blob();
+        decodeAround();
         return;
       } catch (err) {
         if (err?.name !== "AbortError") return;   // missing frame: the nearest decoded one is drawn instead
@@ -1129,15 +1173,15 @@ async function loadFilm() {
   // coarse to fine: every 8th frame first, then every 4th, 2nd and the rest, so the whole move
   // is usable within seconds on a slow link and only gets smoother as the rest arrive
   const order = [];
-  for (const step of [8, 4, 2, 1]) for (let i = 0; i < meta.count; i += step) if (!order.includes(i)) order.push(i);
-  if (!order.includes(meta.count - 1)) order.splice(1, 0, meta.count - 1);
+  for (const step of [8, 4, 2, 1]) for (let i = 0; i < n; i += step) if (!order.includes(i)) order.push(i);
+  if (!order.includes(n - 1)) order.splice(1, 0, n - 1);
   (async () => { await load(0); const rest = order.filter((i) => i); for (let j = 0; j < rest.length; j += 4) await Promise.all(rest.slice(j, j + 4).map(load)); })();
   const canvas = $("[data-intro-film]"), ctx = canvas.getContext("2d");
   let last = -1;
   const size = () => {
     const dpr = Math.min(devicePixelRatio || 1, 2);
     canvas.width = Math.round(canvas.clientWidth * dpr); canvas.height = Math.round(canvas.clientHeight * dpr);
-    const i = last; last = -1; if (i >= 0) draw(i);
+    last = -1; draw(head);
   };
   // f is fractional: between two frames the next one is faded in by the fraction, so the camera
   // moves continuously instead of jumping from picture to picture (as the room glides do)
@@ -1148,21 +1192,24 @@ async function loadFilm() {
     ctx.drawImage(im, (cw - w) / 2, (ch - h) / 2, w, h);
   };
   function draw(f) {
-    f = Math.max(0, Math.min(meta.count - 1, f));
+    f = Math.max(0, Math.min(n - 1, f));
+    if (Math.floor(f) !== Math.floor(head)) { head = f; decodeAround(); } else head = f;
     let k = Math.floor(f);
-    while (k > 0 && !imgs[k]) k--;                 // nearest frame already decoded
-    if (!imgs[k]) return;
-    const next = imgs[k + 1] && k === Math.floor(f) ? imgs[k + 1] : null;
+    while (k > 0 && !bms.has(k)) k--;             // nearest decoded frame at or before the playhead
+    if (!bms.has(k)) { k = Math.floor(f); while (k < n - 1 && !bms.has(k)) k++; }
+    const im = bms.get(k);
+    if (!im) return;
+    const next = k === Math.floor(f) ? bms.get(k + 1) : null;
     const t = next ? Math.round((f - k) * 24) / 24 : 0;   // 24 blend steps per frame
     const key = k + t;
     if (key === last) return;
     last = key;
-    put(imgs[k], 1);
+    put(im, 1);
     if (t > 0) put(next, t);
     ctx.globalAlpha = 1;
   }
   addEventListener("resize", size); size();
-  return { count: meta.count, draw };
+  return { count: n, draw };
 }
 
 async function intro() {
@@ -1283,6 +1330,24 @@ function syncTourMode() {
 setFinish(state.finish, false);
 await goTo("living");
 window.gsap ? intro() : window.addEventListener("load", intro);
-setTimeout(warmEverything, 2500);   // after the first room and the film's first frames are in
+if (!lite) setTimeout(warmEverything, 2500);   // after the first room and the film's first frames are in
 document.documentElement.classList.add("is-ready");
+// after a crash: say what happened and offer the full version back
+if (lite && crashedLast && !params.has("lite")) {
+  const note = document.createElement("div");
+  note.className = "lite-note"; note.setAttribute("role", "status");
+  note.innerHTML = `<span>The last visit ran out of memory, so this one opened in light mode.</span>
+    <button type="button" class="text-button" data-full>Full quality</button>
+    <button type="button" class="icon-button" data-close aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>`;
+  document.body.appendChild(note);
+  note.querySelector("[data-full]").addEventListener("click", () => {
+    markClosed();
+    // the crash note is cleared, so this reload opens in full quality; if it crashes again,
+    // the next visit is back in light mode
+    const u = new URL(location.href); u.searchParams.delete("lite");
+    location.replace(u);
+  });
+  note.querySelector("[data-close]").addEventListener("click", () => note.remove());
+  setTimeout(() => note.classList.add("is-on"), 400);
+}
 if (new URLSearchParams(location.search).has("debug")) window.__tour = { viewer, goTo, state, walk, cache, scrollToStop, update, stepBy, stepper, warm, warmQueue };

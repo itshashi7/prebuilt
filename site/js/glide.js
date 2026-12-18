@@ -124,7 +124,7 @@ export class GlidePlayer {
     const h = this.head;
     if (!h || h.k !== k) return false;
     const d = (i - h.f) * h.dir;
-    return d >= -BEHIND && d <= AHEAD;
+    return d >= -(this.behind ?? BEHIND) && d <= (this.ahead ?? AHEAD);
   }
 
   _decode(key) {
@@ -146,8 +146,8 @@ export class GlidePlayer {
     const h = this.head;
     if (h) {
       const n = this.count(h.k);
-      for (let d = 0; d <= AHEAD; d++) want.push(Math.round(h.f) + d * h.dir);
-      for (let d = 1; d <= BEHIND; d++) want.push(Math.round(h.f) - d * h.dir);
+      for (let d = 0; d <= (this.ahead ?? AHEAD); d++) want.push(Math.round(h.f) + d * h.dir);
+      for (let d = 1; d <= (this.behind ?? BEHIND); d++) want.push(Math.round(h.f) - d * h.dir);
       for (let j = want.length - 1; j >= 0; j--) if (want[j] < 0 || want[j] >= n) want.splice(j, 1);
     }
     const keys = h ? want.map((i) => `${h.k}:${i}`) : [];

@@ -83,7 +83,8 @@ export class PanoViewer {
 
   // Phones and older GPUs get the 2048 file; large screens with room for 4096 get the 4k file.
   pickSize(entry) {
-    const big = this.maxTex >= 4096 && Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1) >= 1800;
+    // phones and light mode stay on 2k: the same look on a phone screen, a quarter of the memory
+    const big = !this.small && this.maxTex >= 4096 && Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1) >= 1800;
     return big && entry["4k"] ? entry["4k"] : entry["2k"];
   }
 
