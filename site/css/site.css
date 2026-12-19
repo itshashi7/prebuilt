@@ -1008,3 +1008,6 @@ html.in-tour #tour {
   position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important;
   max-width: none !important; max-height: none !important; margin: 0 !important; transform: none !important; z-index: 5;
 }
+/* the intro (invisible in the tour) and its scroll spacer lie over the pinned tour: let touches
+   and the mouse through to the 360 view, or one finger walked instead of looking around */
+html.in-tour #intro, html.in-tour #intro * { pointer-events: none !important; }
