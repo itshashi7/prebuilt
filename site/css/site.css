@@ -918,7 +918,8 @@ html.in-tour :is(.brand-facts, .brand-cta) { display: none; }
 .rules-layer { grid-area: 1 / 1; transform: translateZ(calc(var(--i) * var(--gap) * var(--lift)));
   transition: opacity 400ms var(--ease-out), filter 400ms var(--ease-out); }
 /* every layer shows one part of the plan; the drawn plan's scroll-hidden state does not apply */
-html.js .intro-plan .rules-layer :is(.plan-rooms, .plan-walls, .plan-detail) { opacity: 1; visibility: visible; }
+/* inherit, never visible: a forced visible shows through the hidden intro, and its invisible rooms caught the pointer over the 360 view */
+html.js .intro-plan .rules-layer :is(.plan-rooms, .plan-walls, .plan-detail) { opacity: 1; visibility: inherit; }
 html.js .intro-plan .rules-layer .plan-wall { stroke-dasharray: none; stroke-dashoffset: 0; }
 .rules-layer :is(.plan-labels, .plan-cams) { display: none; }
 .rules-layer--floor :is(.plan-walls, .plan-detail),
@@ -989,3 +990,11 @@ html.on-paper .brand-cta { background: #24262a; color: #ece9e4; }
   .rules-layer { width: 100%; height: 100%; }
   .rules-stack { --drop: 24px; }
 }
+
+/* In the tour only real controls catch the pointer. The room name, the gaps between the top
+   controls and the mini plan's panel used to block dragging and the hand cursor; now a drag or
+   wheel anywhere else reaches the 360 view. (The finish switch keeps its track: it opens on hover.) */
+.tour-top > .room-title, .tour-top > .tour-actions { pointer-events: none; }
+.tour-actions > * { pointer-events: auto; }
+.tour-bottom > .plan-card, .plan-card .plan-mini, .plan-card .plan--mini { pointer-events: none; }
+.plan-card :is(button, a, .plan-room, .plan-cam) { pointer-events: auto; }
