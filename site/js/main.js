@@ -1,9 +1,9 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192100";
-import { createPlan } from "./plan.js?v=202612192100";
-import { GlidePlayer } from "./glide.js?v=202612192100";
-import { VideoGlide } from "./walkvideo.js?v=202612192100";
-import { mountOrb } from "./orb.js?v=202612192100";
-import { concept, finishes, views, products } from "./config.js?v=202612192100";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192130";
+import { createPlan } from "./plan.js?v=202612192130";
+import { GlidePlayer } from "./glide.js?v=202612192130";
+import { VideoGlide } from "./walkvideo.js?v=202612192130";
+import { mountOrb } from "./orb.js?v=202612192130";
+import { concept, finishes, views, products } from "./config.js?v=202612192130";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -1269,8 +1269,15 @@ async function loadFilm() {
 
 async function intro() {
   const { gsap, ScrollTrigger, ScrollSmoother } = window;
+  // In-app browsers (LinkedIn, Instagram) can start with a zero or tiny window for a moment.
+  // Every scroll position below is measured from it, so wait for a real one (at most 2 s):
+  // measured at zero, a fresh load counted as already inside and opened the tour, misplaced.
+  for (let i = 0; i < 120 && innerHeight < 200; i++) await new Promise((r) => requestAnimationFrame(r));
   gsap.registerPlugin(ScrollTrigger, ScrollSmoother);
   ScrollTrigger.config({ ignoreMobileResize: true });
+  // small toolbar resizes are ignored above; a big change (the in-app browser settling) re-measures
+  let laidOutAt = innerHeight;
+  addEventListener("resize", () => { if (Math.abs(innerHeight - laidOutAt) > 150) { laidOutAt = innerHeight; ScrollTrigger.refresh(); } });
   ScrollTrigger.addEventListener("refresh", resettleOnRefresh);
   smoother = ScrollSmoother.create({
     wrapper: "#smooth-wrapper", content: "#smooth-content",
@@ -1423,7 +1430,8 @@ function openFromLink() {
 // a reload that lands inside the tour settles on the nearest room
 function syncTourMode() {
   const st = walk.trigger;
-  if (!st || smoother.scrollTop() < st.start - 1) return;
+  // a fresh load at the top is never inside the tour, whatever the measurements say
+  if (!st || smoother.scrollTop() < 1 || smoother.scrollTop() < st.start - 1) return;
   tourMode(true);
   scrollToStop(Math.round(st.progress * last), false);
 }
