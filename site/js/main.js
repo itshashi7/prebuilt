@@ -1,9 +1,9 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612190318";
-import { createPlan } from "./plan.js?v=202612190318";
-import { GlidePlayer } from "./glide.js?v=202612190318";
-import { VideoGlide } from "./walkvideo.js?v=202612190318";
-import { mountOrb } from "./orb.js?v=202612190318";
-import { concept, finishes, views, products } from "./config.js?v=202612190318";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612191800";
+import { createPlan } from "./plan.js?v=202612191800";
+import { GlidePlayer } from "./glide.js?v=202612191800";
+import { VideoGlide } from "./walkvideo.js?v=202612191800";
+import { mountOrb } from "./orb.js?v=202612191800";
+import { concept, finishes, views, products } from "./config.js?v=202612191800";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -126,8 +126,6 @@ const coach = {
 };
 const hint = { classList: { add: () => coach.stop() } };   // walking off ends the guide too
 viewer.interacted = () => { coach.stop(); viewer.interacted = null; };
-// the hero's cue speaks the device's language too
-if (touchFirst) $(".scroll-cue").textContent = "Swipe up to walk in";
 
 function buildHotspots() {
   hotspotLayer.replaceChildren();
@@ -202,6 +200,16 @@ function whenFetched(url) {
 }
 // while a room or light you asked for is loading, the warm-up holds back so it gets all the bandwidth
 let asked = 0;
+// The intro film comes first: room pictures and walk videos wait until all its frames are in (or
+// you jump to the tour). Downloading everything at once left a phone on 4G with no film frames
+// for 6 s and a choppy film from "Step inside" to the living room (measured: complete at 15 s).
+let filmFirst = !reduceMotion;
+function filmDone() {
+  if (!filmFirst) return;
+  filmFirst = false;
+  if (params.has("debug")) window.__filmDone = { at: Math.round(performance.now()), by: new Error().stack };
+  pumpWarm(); glide._pump();
+}
 // film and glide frames already downloading are cancelled too (and fetched again later), so the
 // room you asked for doesn't queue behind a dozen of them; room files are never cancelled
 let bg = new AbortController();
@@ -255,7 +263,7 @@ function warmFiles(urls, front = false) {
   pumpWarm();
 }
 function pumpWarm() {
-  while (!asked && warming < 2 && warmQueue.length) {
+  while (!asked && !filmFirst && warming < 2 && warmQueue.length) {
     const url = warmQueue.shift();
     if (files.has(url)) continue;               // already downloading or done
     warming++;
@@ -311,7 +319,8 @@ const stopName = (i) => (i === last ? "Whole home" : views[route[i].id].title);
 // walks play as 60 fps video where they have been encoded (walkvideo.js), as still frames otherwise
 const glide = glideMeta?.video ? new VideoGlide($("[data-glide]").parentElement, glideMeta, frameSet)
   : new GlidePlayer($("[data-glide]"), glideMeta, frameSet);
-glide.paused = () => asked > 0;   // glide frames wait while a room or light you asked for loads
+// walk videos wait while a room or light you asked for loads, and until the intro film is in
+glide.paused = () => asked > 0 || filmFirst;
 glide.signal = () => bg.signal;
 if (lite || phone) { glide.ahead = lite ? 4 : 8; glide.behind = lite ? 1 : 2; }   // fewer decoded frames kept ready
 const glideVariant = () => `${state.mode}_${state.finish}`;
@@ -618,6 +627,13 @@ function arrived() {
 function tourMode(on) {
   if (stepper.on === on || !smoother) return;
   stepper.on = on;
+  if (on) {
+    filmDone();
+    // the scroll or swipe that brought you in is spent: it stops in the living room, and only a
+    // new one walks on (a trackpad's momentum carried you straight past it to the dining room)
+    stepper.used = true; stepper.acc = 0; stepper.last = stepper.freedAt = performance.now();
+    swipe.used = true;
+  }
   smoother.paused(on);
   // the intro's screen sits above the tour; however its scrubbed fade ended, it is gone in the
   // tour (a class, so the intro's own animation keeps its values for the way back up)
@@ -1094,10 +1110,18 @@ function openProducts(open) {
 }
 toggleProducts.addEventListener("click", () => openProducts(panel.hidden));
 $("[data-close-products]").addEventListener("click", () => openProducts(false));
-$("[data-skip-intro]").addEventListener("click", (e) => {
+$$("[data-skip-intro]").forEach((a) => a.addEventListener("click", (e) => {
   e.preventDefault();
   if (smoother) smoother.scrollTo("#tour", !reduceMotion, "top top");
   else $("#tour").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+}));
+
+// the name in the bar goes back to the top of the page (the hero), from anywhere
+$("[data-to-top]").addEventListener("click", (e) => {
+  e.preventDefault();
+  if (smoother) smoother.scrollTo(0, !reduceMotion);
+  else scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  showRoomInURL(null);
 });
 
 // mini plan on phones folds into a button
@@ -1177,7 +1201,7 @@ async function loadFilm() {
   const load = async (i) => {
     for (let tries = 0; tries < 4; tries++) {
       try {
-        while (asked) await new Promise((r) => setTimeout(r, 120));   // a room you asked for goes first
+        while (asked && !filmFirst) await new Promise((r) => setTimeout(r, 120));   // a room you asked for goes first (in the intro the film does)
         const r = await fetch(tpl.replace("{n}", String(i + 1).padStart(3, "0")) + ver, { priority: i ? "low" : "high", signal: bg.signal });
         blobs[i] = await r.blob();
         decodeAround();
@@ -1192,7 +1216,11 @@ async function loadFilm() {
   const order = [];
   for (const step of [8, 4, 2, 1]) for (let i = 0; i < n; i += step) if (!order.includes(i)) order.push(i);
   if (!order.includes(n - 1)) order.splice(1, 0, n - 1);
-  (async () => { await load(0); const rest = order.filter((i) => i); for (let j = 0; j < rest.length; j += 4) await Promise.all(rest.slice(j, j + 4).map(load)); })();
+  // four downloads always running (batches of four each waited on their slowest frame)
+  const rest = order.filter((i) => i);
+  let next = 0;
+  const worker = async () => { while (next < rest.length) await load(rest[next++]); };
+  (async () => { await load(0); await Promise.all([worker(), worker(), worker(), worker()]); })().finally(filmDone);
   const canvas = $("[data-intro-film]"), ctx = canvas.getContext("2d");
   let last = -1;
   const size = () => {
@@ -1280,51 +1308,98 @@ async function intro() {
   const vb = svg.viewBox.baseVal;
   const origin = `${((p.x - vb.x) / vb.width) * 100}% ${((p.y - vb.y) / vb.height) * 100}%`;
 
-  if (reduceMotion) {
-    gsap.set(steps, { autoAlpha: 0 }); gsap.set(steps[0], { autoAlpha: 1 });
-    return;
-  }
-  // one orchestrated moment on load: the plan draws itself
-  gsap.fromTo(introPlan.wallPaths, { strokeDasharray: 1, strokeDashoffset: 1 },
-    { strokeDashoffset: 0, duration: 1.6, ease: "power2.inOut", stagger: { amount: 0.7 }, delay: 0.15 });
-  gsap.fromTo(introPlan.detail, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.8, delay: 1.5 });
-  gsap.set([introPlan.labels, introPlan.rooms, introPlan.cams], { autoAlpha: 0 });
-  gsap.set(steps.slice(1), { autoAlpha: 0, y: 24 });
+  if (reduceMotion) return;   // the hero photo stays; the tour follows it
+  const rules = buildRules(svg);   // cloned before the plan's parts are hidden below
+  gsap.set([introPlan.labels, introPlan.rooms, introPlan.cams, introPlan.detail], { autoAlpha: 0 });
+  gsap.set(introPlan.wallPaths, { strokeDasharray: 1, strokeDashoffset: 1 });
+  gsap.set(steps, { autoAlpha: 0, y: 24 });
 
+  // "One set of rules": from 1.5 the plan turns to paper, tilts and splits into its four layers,
+  // each rule lit in turn, then stacks back into the flat plan; everything after moves by R
+  const R = 2.4, RULE0 = 2.0, RULE_LEN = 0.45;
   const tl = gsap.timeline({
     defaults: { ease: "none" },
     scrollTrigger: { trigger: "#intro", start: "top top", end: "bottom bottom", scrub: 0.25 },
+    onUpdate: () => {
+      const t = tl.time();
+      document.documentElement.classList.toggle("on-paper", t > 1.65 && t < 3.75);
+      rules.show(Math.max(0, Math.min(3, Math.floor((t - RULE0) / RULE_LEN))));
+    },
   });
-  tl.to(introPlan.rooms, { autoAlpha: 1, duration: 0.4 }, 0.6)
-    .to(introPlan.labels, { autoAlpha: 1, duration: 0.3 }, 0.9)
-    .to(steps[0], { autoAlpha: 0, y: -24, duration: 0.3 }, 1.5)
-    .to(steps[1], { autoAlpha: 1, y: 0, duration: 0.3 }, 1.7)
-    .to(".scroll-cue", { autoAlpha: 0, duration: 0.2 }, 1.5)
-    .to(introPlan.cams, { autoAlpha: 1, duration: 0.3 }, 2.2)
-    .to(steps[1], { autoAlpha: 0, y: -24, duration: 0.3 }, 2.6);
+  // the hero photo (the finished room) lifts away to the bare plan, which draws itself as you scroll
+  tl.to(".intro-hero-copy", { autoAlpha: 0, y: -32, duration: 0.3 }, 0.05)
+    .to(".intro-hero", { autoAlpha: 0, scale: 1.04, duration: 0.45 }, 0.15)
+    .to(introPlan.wallPaths, { strokeDashoffset: 0, duration: 0.7, stagger: { amount: 0.35 } }, 0.2)
+    .to(introPlan.detail, { autoAlpha: 1, duration: 0.3 }, 1.1)
+    .to(introPlan.rooms, { autoAlpha: 1, duration: 0.4 }, 1.1)
+    .to(introPlan.labels, { autoAlpha: 1, duration: 0.3 }, 1.3)
+    .to(steps[0], { autoAlpha: 1, y: 0, duration: 0.3 }, 1.5)
+    // to paper: the flat plan hands over to its layers, which tilt and part
+    .to(".intro-stage", { backgroundColor: "#e7e1d6", duration: 0.3 }, 1.5)
+    .to(svg, { autoAlpha: 0, duration: 0.2 }, 1.55)
+    .to(rules.stack, { autoAlpha: 1, duration: 0.2 }, 1.55)
+    .to(rules.stack, { "--tilt": 1, "--gap": 1, duration: 0.45, ease: "power1.inOut" }, 1.6)
+    .to(".rules-word", { autoAlpha: 1, duration: 0.2 }, 1.85)
+    // back together and back to the dark plan
+    .to(".rules-word", { autoAlpha: 0, duration: 0.15 }, 3.45)
+    .to(rules.stack, { "--tilt": 0, "--gap": 0, duration: 0.4, ease: "power1.inOut" }, 3.4)
+    .to(rules.stack, { autoAlpha: 0, duration: 0.2 }, 3.75)
+    .to(svg, { autoAlpha: 1, duration: 0.2 }, 3.75)
+    .to(".intro-stage", { backgroundColor: "#22252a", duration: 0.3 }, 3.65)
+    .to(introPlan.cams, { autoAlpha: 1, duration: 0.3 }, 2.2 + R)
+    .to(steps[0], { autoAlpha: 0, y: -24, duration: 0.3 }, 2.6 + R);
 
-  const film = await loadFilm();
+  const film = await filmLoad;
   if (film) {
     // the drawn plan becomes the rendered home, then the camera glides down into the hall
     const play = { f: 0 };
-    tl.to(["[data-intro-film]", ".intro-scrim"], { autoAlpha: 1, duration: 0.4 }, 2.7)
-      .to(".intro-plan", { autoAlpha: 0, duration: 0.4 }, 2.7)
-      .to(steps[2], { autoAlpha: 1, y: 0, duration: 0.3 }, 2.9)
-      .to(play, { f: film.count - 1, duration: 2.4, ease: "none", onUpdate: () => { film.draw(play.f); alignStart(); } }, 3.1)
-      .to([steps[2], ".intro-scrim"], { autoAlpha: 0, duration: 0.3 }, 4.7)
+    tl.to(["[data-intro-film]", ".intro-scrim"], { autoAlpha: 1, duration: 0.4 }, 2.7 + R)
+      .to(".intro-plan", { autoAlpha: 0, duration: 0.4 }, 2.7 + R)
+      .to(steps[1], { autoAlpha: 1, y: 0, duration: 0.3 }, 2.9 + R)
+      .to(play, { f: film.count - 1, duration: 2.4, ease: "none", onUpdate: () => { film.draw(play.f); alignStart(); } }, 3.1 + R)
+      .to([steps[1], ".intro-scrim"], { autoAlpha: 0, duration: 0.3 }, 4.7 + R)
       // no fade out: the film holds its last frame (the living room's opening view, which the
       // 360 underneath is aligned to) until the tour is fully in place, then the 360 takes over
       // in one frame (html.in-tour), so the hand-off is one continuous picture
-      .to({}, { duration: 0.5 }, 5.5);
+      .to({}, { duration: 0.5 }, 5.5 + R);
   } else {
-    tl.to(steps[2], { autoAlpha: 1, y: 0, duration: 0.3 }, 2.8)
-      .to(introPlan.labels, { autoAlpha: 0, duration: 0.3 }, 3.0)
-      .to(svg, { scale: 5, transformOrigin: origin, duration: 1.2, ease: "power2.in" }, 3.1)
-      .to(".intro-stage", { autoAlpha: 0, duration: 0.35 }, 3.95);
+    tl.to(steps[1], { autoAlpha: 1, y: 0, duration: 0.3 }, 2.8 + R)
+      .to(introPlan.labels, { autoAlpha: 0, duration: 0.3 }, 3.0 + R)
+      .to(svg, { scale: 5, transformOrigin: origin, duration: 1.2, ease: "power2.in" }, 3.1 + R)
+      .to(".intro-stage", { autoAlpha: 0, duration: 0.35 }, 3.95 + R);
   }
   ScrollTrigger.refresh();
   syncTourMode();
   openFromLink();
+}
+// The plan split into the four finish layers ("One set of rules"), bottom to top: each a copy of
+// the drawn plan showing one part, stacked in 3D. --tilt and --gap (0..1) are scrubbed by the intro.
+function buildRules(svg) {
+  const stack = document.createElement("div");
+  stack.className = "rules-stack";
+  stack.setAttribute("aria-hidden", "true");
+  ["floor", "walls", "doors", "ceiling"].forEach((kind, i) => {
+    const c = svg.cloneNode(true);
+    c.removeAttribute("role"); c.removeAttribute("aria-label");
+    c.classList.add("rules-layer", `rules-layer--${kind}`);
+    c.style.setProperty("--i", i);
+    if (kind === "floor") {   // herringbone-ish oak boards
+      c.insertAdjacentHTML("afterbegin", `<defs><pattern id="rules-oak" width="36" height="36" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="36" height="36" fill="#c9a57a"/><rect width="18" height="36" fill="#b8915f"/><rect y="17" width="36" height="2" fill="#a7814f"/></pattern></defs>`);
+    }
+    stack.append(c);
+  });
+  svg.after(stack);
+  const layers = [...stack.children], items = $$("[data-rules-list] li"), words = $$("[data-rules-word] span");
+  let on = -1;
+  return {
+    stack,
+    show(k) {
+      if (k === on) return;
+      on = k;
+      for (const list of [layers, items, words]) list.forEach((el, i) => el.classList.toggle("is-on", i === k));
+    },
+  };
 }
 // The film ends on exactly the living room's opening view (same spot, direction, tilt and field
 // of view). While it plays, the 360 waiting underneath is put back on that view, however it was
@@ -1354,6 +1429,9 @@ function syncTourMode() {
 
 // ---------------------------------------------------------------- start
 setFinish(state.finish, false);
+// the film is needed before the first room is: its download starts now
+const filmLoad = reduceMotion ? Promise.resolve(null) : loadFilm().then((f) => { if (!f) filmDone(); return f; }, () => (filmDone(), null));
+setTimeout(filmDone, 45000);   // never hold the rest back for good (a very slow link)
 await goTo("living");
 window.gsap ? intro() : window.addEventListener("load", intro);
 if (!lite) setTimeout(warmEverything, 2500);   // after the first room and the film's first frames are in

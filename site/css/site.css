@@ -88,11 +88,6 @@ a { color: inherit; touch-action: manipulation; }
 .intro-line h2 { font-size: clamp(1.9rem, 1.1rem + 2.2vw, 3.5rem); }
 .intro-line p { color: var(--mist); font-size: var(--step-1); max-width: 34ch; line-height: 1.5; }
 .intro-plan { width: 100%; height: 100%; display: grid; place-items: center; }
-.scroll-cue {
-  position: absolute; left: var(--pad); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
-  font-size: var(--step--1); color: var(--mist);
-  padding-left: 22px; background: linear-gradient(var(--accent), var(--accent)) left center / 12px 1px no-repeat;
-}
 
 /* ---------------------------------------------------------------- plan (drawn from layout.json) */
 .plan { width: 100%; height: auto; max-height: 82svh; overflow: visible; }
@@ -849,3 +844,148 @@ html.js .intro-line[data-step="2"], html.js .intro-line[data-step="3"] { opacity
 .lite-note .text-button { white-space: nowrap; font-size: 0.88rem; font-weight: 600; }
 .lite-note .icon-button { flex: none; }
 @media (prefers-reduced-motion: reduce) { .lite-note { transition: none; } }
+
+/* ================================================================ hero (framed bar, full-bleed photo, two-tone headline) */
+.brandbar { padding: calc(env(safe-area-inset-top, 0px) + 12px) var(--pad) 12px; align-items: center; gap: 10px; }
+.brand { font-size: clamp(1.15rem, 0.95rem + 0.7vw, 1.55rem); letter-spacing: -0.015em; }
+.brand .brand-tag { font-size: 0.62em; vertical-align: 0.1em; }
+a.brand { text-decoration: none; }
+/* the three facts sit at the exact middle of the screen, whatever the sides are */
+.brand-facts {
+  position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px); height: 40px; translate: -50% 0;
+  display: flex; gap: clamp(20px, 3vw, 44px); align-items: center; margin: 0; padding: 0; list-style: none; white-space: nowrap;
+  font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(236, 233, 228, 0.78);
+}
+/* About is plain text that greys on hover; Step inside is the square box in the corner */
+.brandbar > .text-button {
+  margin-left: auto; padding: 8px 4px; border: 0; background: none; font-size: var(--step-0);
+  transition: color 160ms var(--ease-out);
+}
+.brand-cta {
+  display: inline-flex; align-items: center; gap: 10px; align-self: stretch; text-decoration: none;
+  /* reaches the bar's top, right and bottom edges, as before */
+  margin: calc(-12px - env(safe-area-inset-top, 0px)) calc(-1 * var(--pad)) -12px 12px;
+  padding: calc(env(safe-area-inset-top, 0px)) var(--pad) 0;
+  background: var(--plaster); color: var(--graphite); text-shadow: none;
+  font-size: 0.78rem; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase;
+  transition: background-color 200ms var(--ease-out);
+}
+.brand-cta::before { content: "\21B3"; font-size: 1rem; letter-spacing: 0; }
+@media (hover: hover) {
+  .brand-cta:hover { background: #fff; }
+  .brandbar > .text-button:hover, a.brand:hover { color: var(--mist); }
+}
+:is(.brand-cta, .brandbar > .text-button):active { opacity: 0.8; }
+/* in the tour the bar keeps only the name and About */
+html.in-tour :is(.brand-facts, .brand-cta) { display: none; }
+
+.intro-hero { position: absolute; inset: 0; z-index: 2; overflow: hidden; background: var(--graphite); }
+.intro-hero-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.intro-hero::after {   /* the photo darkens toward the headline and the bar */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(rgba(16, 18, 21, 0.45), rgba(16, 18, 21, 0) 22%, rgba(16, 18, 21, 0) 45%, rgba(16, 18, 21, 0.78));
+}
+.intro-hero-copy {
+  position: absolute; z-index: 1; left: var(--pad); right: var(--pad); bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 32px;
+}
+.intro-hero-copy h1 {
+  font-size: clamp(2.6rem, 1rem + 5.2vw, 6.6rem); font-weight: 300; line-height: 0.98; letter-spacing: -0.035em;
+  text-align: right; text-wrap: balance;
+}
+.intro-hero-copy h1 span { display: block; }
+.intro-hero-copy h1 .dim { color: rgba(236, 233, 228, 0.55); }
+.intro-hero-lede { max-width: 30ch; color: rgba(236, 233, 228, 0.82); font-size: var(--step-0); line-height: 1.5; }
+
+@media (max-width: 760px) {
+  .brand-facts, .brandbar > .text-button { display: none; }
+  .brand-cta { margin-left: auto; padding-inline: 16px; margin-right: calc(-1 * var(--pad)); }
+  .intro-hero-copy { flex-direction: column-reverse; align-items: flex-start; gap: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); }
+  .intro-hero-copy h1 { text-align: left; }
+}
+/* About stays reachable on phones from the tour bar */
+@media (max-width: 760px) { html.in-tour .brandbar > .text-button { display: flex; } }
+
+/* ---------------------------------------------------------------- loader: the monogram fills like a gauge */
+.loader {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 18px;
+  background: var(--graphite); clip-path: inset(0 0 0 0);
+  transition: clip-path 800ms cubic-bezier(0.76, 0, 0.24, 1);
+}
+.loader.is-done { clip-path: inset(0 0 100% 0); }
+.loader-mark { width: 48px; height: 64px; overflow: visible; }
+.loader-p { fill: none; stroke: rgba(236, 233, 228, 0.22); stroke-width: 7; stroke-linecap: square; }
+.loader-p--fill { stroke: var(--plaster); }
+.loader-count { font-size: 0.72rem; letter-spacing: 0.2em; color: var(--mist); font-variant-numeric: tabular-nums; }
+html:not(.js) .loader { display: none; }
+@media (prefers-reduced-motion: reduce) { .loader { transition: opacity 200ms; } .loader.is-done { opacity: 0; clip-path: none; } }
+
+/* ================================================================ "One set of rules": the plan on warm paper, split into its layers */
+#intro { height: 840svh; }   /* the rules beat adds 2.4 of the timeline's 8.4 (was 6 over 600svh) */
+.intro-plan { perspective: 1800px; }
+.intro-plan > * { grid-area: 1 / 1; }
+.rules-stack {
+  --tilt: 0; --gap: 0; --lift: clamp(34px, 7vh, 80px); --drop: 7vh;
+  display: grid; width: 100%; opacity: 0; visibility: hidden; transform-style: preserve-3d;
+  transform: translateY(calc(var(--tilt) * var(--drop))) rotateX(calc(var(--tilt) * 56deg)) rotateZ(calc(var(--tilt) * -32deg)) scale(calc(1 - var(--tilt) * 0.18));
+}
+.rules-layer { grid-area: 1 / 1; transform: translateZ(calc(var(--i) * var(--gap) * var(--lift)));
+  transition: opacity 400ms var(--ease-out), filter 400ms var(--ease-out); }
+/* every layer shows one part of the plan; the drawn plan's scroll-hidden state does not apply */
+html.js .intro-plan .rules-layer :is(.plan-rooms, .plan-walls, .plan-detail) { opacity: 1; visibility: visible; }
+html.js .intro-plan .rules-layer .plan-wall { stroke-dasharray: none; stroke-dashoffset: 0; }
+.rules-layer :is(.plan-labels, .plan-cams) { display: none; }
+.rules-layer--floor :is(.plan-walls, .plan-detail),
+.rules-layer--walls :is(.plan-rooms, .plan-detail),
+.rules-layer--doors :is(.plan-rooms, .plan-walls),
+.rules-layer--ceiling :is(.plan-walls, .plan-detail) { display: none; }
+.rules-layer--floor .plan-room { fill: url(#rules-oak); }
+.rules-layer--walls .plan-wall { stroke: #fbf8f2; filter: drop-shadow(0 2px 0 rgba(36, 38, 42, 0.35)); }
+.rules-layer--doors :is(.plan-door, .plan-swing, .plan-glass, .plan-tread, .plan-overhead) { stroke: #24262a; opacity: 0.85; stroke-width: 5; }
+.rules-layer--doors .plan-door { stroke: #9a6a2c; stroke-width: 9; opacity: 1; }
+.rules-layer--doors .plan-landing { fill: rgba(36, 38, 42, 0.08); }
+.rules-layer--ceiling .plan-room { fill: rgba(251, 248, 242, 0.35); stroke: #f2b45c; stroke-width: 6; }
+.rules-layer--ceiling { filter: drop-shadow(0 0 10px rgba(242, 180, 92, 0.7)); }
+/* while one rule is lit the others step back */
+.rules-stack:has(.is-on) .rules-layer:not(.is-on) { opacity: 0.28; }
+
+/* the copy on paper */
+.rules-eyebrow { font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 1.2em; }
+html.on-paper .intro-line .rules-eyebrow { color: #6f6a62; }
+.intro-line h2, .intro-line p { transition: color 300ms var(--ease-out); }
+html.on-paper .intro-line h2 { color: #24262a; }
+html.on-paper .intro-line p { color: #5d5951; }
+.rules-list { list-style: none; margin: 1.4em 0 0; padding: 0; display: grid; max-width: 30ch; transition: color 300ms var(--ease-out); }
+html.on-paper .rules-list { color: #24262a; }
+.rules-list li {
+  display: flex; gap: 14px; align-items: baseline; padding: 10px 0; border-top: 1px solid rgba(36, 38, 42, 0.16);
+  border-top-color: color-mix(in srgb, currentColor 18%, transparent); font-size: var(--step-0);
+  opacity: 0.45; transition: opacity 300ms var(--ease-out);
+}
+.rules-list li span { font-size: 0.7rem; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.rules-list li.is-on { opacity: 1; }
+.rules-list li.is-on span { color: var(--accent); }
+html.on-paper .rules-list li.is-on span { color: #9a6a2c; }
+
+/* the giant word for the lit layer */
+.rules-word {
+  position: absolute; right: var(--pad); bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); z-index: 1; margin: 0;
+  display: grid; justify-items: end; opacity: 0; visibility: hidden; pointer-events: none;
+  font-size: clamp(4rem, 2rem + 9vw, 12rem); font-weight: 400; line-height: 0.9; letter-spacing: -0.05em; color: #24262a;
+}
+.rules-word span { grid-area: 1 / 1; opacity: 0; translate: 0 0.25em; transition: opacity 450ms var(--ease-out), translate 450ms var(--ease-out); }
+.rules-word span.is-on { opacity: 1; translate: 0 0; }
+
+/* the bar over paper */
+.brandbar { transition: color 300ms var(--ease-out); }
+html.on-paper .brandbar { color: #24262a; text-shadow: none; }
+html.on-paper .brandbar::before { opacity: 0; }
+@media (hover: hover) { html.on-paper .brandbar > .text-button:hover { color: #7a756c; } }
+html.on-paper .brand-tag, html.on-paper .brand-facts { color: #5d5951; }
+html.on-paper .brand-cta { background: #24262a; color: #ece9e4; }
+
+@media (max-width: 760px) {
+  .rules-list li { padding: 7px 0; font-size: 0.9rem; }
+  .rules-stack { --drop: 17vh; --lift: 26px; }
+  .rules-word { font-size: clamp(3.2rem, 18vw, 5rem); }
+}
