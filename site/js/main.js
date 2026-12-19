@@ -1,9 +1,9 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192030";
-import { createPlan } from "./plan.js?v=202612192030";
-import { GlidePlayer } from "./glide.js?v=202612192030";
-import { VideoGlide } from "./walkvideo.js?v=202612192030";
-import { mountOrb } from "./orb.js?v=202612192030";
-import { concept, finishes, views, products } from "./config.js?v=202612192030";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192100";
+import { createPlan } from "./plan.js?v=202612192100";
+import { GlidePlayer } from "./glide.js?v=202612192100";
+import { VideoGlide } from "./walkvideo.js?v=202612192100";
+import { mountOrb } from "./orb.js?v=202612192100";
+import { concept, finishes, views, products } from "./config.js?v=202612192100";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -608,6 +608,7 @@ function showRoomInURL(i) {
   if (hash === shownHash) return;
   shownHash = hash;
   history.replaceState(history.state, "", location.pathname + location.search + hash);
+  if (hash) window.umami?.track("Room", { room: hash.slice(1) });   // which rooms people reach
 }
 function stopFromHash() {
   const h = decodeURIComponent(location.hash.slice(1)).toLowerCase();
