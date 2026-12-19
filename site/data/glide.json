@@ -4,12 +4,12 @@
   1,
   1
  ],
- "step": 0.07,
+ "step": 0.023333333333333334,
  "segments": [
   {
    "from": "living",
    "to": "dining",
-   "count": 28,
+   "count": 82,
    "length": 1.897,
    "uStart": 0.80121,
    "uEnd": 0.94879
@@ -17,7 +17,7 @@
   {
    "from": "dining",
    "to": "kitchen",
-   "count": 27,
+   "count": 79,
    "length": 1.834,
    "uStart": 0.54846,
    "uEnd": 0.54846
@@ -25,7 +25,7 @@
   {
    "from": "kitchen",
    "to": "bedroom",
-   "count": 78,
+   "count": 232,
    "length": 5.36,
    "uStart": 0.90543,
    "uEnd": 0.75636
@@ -33,7 +33,7 @@
   {
    "from": "bedroom",
    "to": "dressing",
-   "count": 49,
+   "count": 145,
    "length": 3.376,
    "uStart": 0.44879,
    "uEnd": 0.5
@@ -41,7 +41,7 @@
   {
    "from": "dressing",
    "to": "bathroom",
-   "count": 69,
+   "count": 205,
    "length": 4.729,
    "uStart": 0.0,
    "uEnd": 0.54611
@@ -49,17 +49,21 @@
   {
    "from": "bathroom",
    "to": "staircase",
-   "count": 165,
+   "count": 493,
    "length": 11.503,
    "uStart": 0.04608,
    "uEnd": 0.51511
   }
  ],
- "variants": {
-  "day_A": {
-   "wide": "assets/glide/day_A/wide/s{k}_{n}.jpg",
-   "tall": "assets/glide/day_A/tall/s{k}_{n}.jpg"
-  }
- },
- "version": "202612180033"
+ "version": "202612180033",
+ "video": {
+  "fps": 60,
+  "variants": {
+   "day_A": {
+    "wide": "assets/walk/day_A/wide/s{k}_{d}.mp4",
+    "tall": "assets/walk/day_A/tall/s{k}_{d}.mp4"
+   }
+  },
+  "version": "202612190310"
+ }
 }

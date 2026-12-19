@@ -1,8 +1,9 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612182031";
-import { createPlan } from "./plan.js?v=202612182031";
-import { GlidePlayer } from "./glide.js?v=202612182031";
-import { mountOrb } from "./orb.js?v=202612182031";
-import { concept, finishes, views, products } from "./config.js?v=202612182031";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612190318";
+import { createPlan } from "./plan.js?v=202612190318";
+import { GlidePlayer } from "./glide.js?v=202612190318";
+import { VideoGlide } from "./walkvideo.js?v=202612190318";
+import { mountOrb } from "./orb.js?v=202612190318";
+import { concept, finishes, views, products } from "./config.js?v=202612190318";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -307,7 +308,9 @@ const last = route.length - 1;
 const stopOf = (id) => route.findIndex((r) => r.id === id);
 const stopName = (i) => (i === last ? "Whole home" : views[route[i].id].title);
 // rendered glides: segment k runs from route stop k to stop k + 1
-const glide = new GlidePlayer($("[data-glide]"), glideMeta, frameSet);
+// walks play as 60 fps video where they have been encoded (walkvideo.js), as still frames otherwise
+const glide = glideMeta?.video ? new VideoGlide($("[data-glide]").parentElement, glideMeta, frameSet)
+  : new GlidePlayer($("[data-glide]"), glideMeta, frameSet);
 glide.paused = () => asked > 0;   // glide frames wait while a room or light you asked for loads
 glide.signal = () => bg.signal;
 if (lite || phone) { glide.ahead = lite ? 4 : 8; glide.behind = lite ? 1 : 2; }   // fewer decoded frames kept ready
@@ -739,8 +742,8 @@ nextBtn.addEventListener("click", () => goToStop(walk.at + 1));
 function makeHop(a, b) {
   if (b === last || a === last) return { a, b, finale: true, vRoom: b === last ? viewer.v : 0.5 };
   const k = Math.min(a, b);
-  if (glideFor(k)) {
-    // a rendered glide: turn on the spot to the way the footage looks (as you would before
+  if (glideFor(k) && (!glide.ready || glide.ready(k, b > a ? 1 : -1))) {
+    // a rendered glide (a video not downloaded yet walks with the cross-fade instead): turn on the spot to the way the footage looks (as you would before
     // walking off), then play it; it ends on exactly the next room's 360 view
     const seg = glideMeta.segments[k], dir = b > a ? 1 : -1;
     const uTo = dir > 0 ? seg.uStart : seg.uEnd;
@@ -1144,17 +1147,24 @@ async function loadFilm() {
   const blobs = new Array(n).fill(null);
   const bms = new Map();          // frame -> ImageBitmap, near the playhead only
   const decoding = new Set();
-  const AHEAD = lite ? 3 : phone ? 5 : 10, BEHIND = lite ? 2 : phone ? 3 : 4;
-  let head = 0;
-  const near = (i) => i === 0 || i === n - 1 || (i >= Math.floor(head) - BEHIND && i <= Math.floor(head) + 1 + AHEAD);
+  // Frames kept ready around the playhead, most of them on the side you are scrolling toward (up
+  // or down), decoded several at a time. Only a window ahead used to be kept, so scrolling up, or
+  // down quickly, drew the film's first frame instead (measured: up to 128 frames off).
+  const AHEAD = lite ? 4 : phone ? 8 : 16, BEHIND = lite ? 2 : phone ? 4 : 6, PARALLEL = lite ? 2 : phone ? 3 : 4;
+  let head = 0, dir = 1;
+  const lo = () => Math.floor(head) - (dir > 0 ? BEHIND : AHEAD), hi = () => Math.floor(head) + 1 + (dir > 0 ? AHEAD : BEHIND);
+  const near = (i) => i === 0 || i === n - 1 || (i >= lo() && i <= hi());
   function decodeAround() {
     for (const [i, bm] of bms) if (!near(i)) { bm.close(); bms.delete(i); }
-    const h = Math.floor(head), want = [h, h + 1, 0, n - 1];
-    for (let d = 2; d <= AHEAD + 1; d++) want.push(h + d);
-    for (let d = 1; d <= BEHIND; d++) want.push(h - d);
+    const h = Math.floor(head), want = [h, h + 1];
+    for (let d = 1; d <= Math.max(AHEAD, BEHIND) + 1; d++) {        // nearest first, the way you are going first
+      if (d <= AHEAD + 1) want.push(h + dir * d + (dir > 0 ? 1 : 0));
+      if (d <= BEHIND) want.push(h - dir * d + (dir > 0 ? 0 : 1));
+    }
+    want.push(0, n - 1);
     for (const i of want) {
-      if (decoding.size >= 2) return;
-      if (i < 0 || i >= n || !blobs[i] || bms.has(i) || decoding.has(i)) continue;
+      if (decoding.size >= PARALLEL) return;
+      if (i < 0 || i >= n || !blobs[i] || bms.has(i) || decoding.has(i) || !near(i)) continue;
       decoding.add(i);
       const opts = lite ? { resizeWidth: Math.max(1, Math.round(canvas.width * 0.75)), resizeQuality: "medium" } : undefined;
       (opts ? createImageBitmap(blobs[i], opts) : createImageBitmap(blobs[i])).then((bm) => {
@@ -1200,11 +1210,19 @@ async function loadFilm() {
   };
   function draw(f) {
     f = Math.max(0, Math.min(n - 1, f));
+    if (f !== head) dir = f > head ? 1 : -1;
     if (Math.floor(f) !== Math.floor(head)) { head = f; decodeAround(); } else head = f;
+    // the exact frame, or while it decodes the nearest one that is ready, on either side (never
+    // a fall all the way back to the first frame)
     let k = Math.floor(f);
-    while (k > 0 && !bms.has(k)) k--;             // nearest decoded frame at or before the playhead
-    if (!bms.has(k)) { k = Math.floor(f); while (k < n - 1 && !bms.has(k)) k++; }
+    if (!bms.has(k)) {
+      let best = -1, bd = Infinity;
+      for (const i of bms.keys()) { const d = Math.abs(i - f); if (d < bd) { bd = d; best = i; } }
+      if (best < 0 || bd > AHEAD + 2) { if (window.__filmStats) window.__filmStats.holds++; return; }   // nothing close is ready: hold the picture on screen
+      k = best;
+    }
     const im = bms.get(k);
+    if (window.__filmStats) { const st = window.__filmStats; st.draws++; const gap = Math.abs(Math.floor(f) - k); st.gaps.push(gap); if (gap > 3) st.far++; }
     if (!im) return;
     const next = k === Math.floor(f) ? bms.get(k + 1) : null;
     const t = next ? Math.round((f - k) * 24) / 24 : 0;   // 24 blend steps per frame
@@ -1216,6 +1234,7 @@ async function loadFilm() {
     ctx.globalAlpha = 1;
   }
   addEventListener("resize", size); size();
+  if (params.has("debug")) window.__film = { blobs, bms, decoding };
   return { count: n, draw };
 }
 

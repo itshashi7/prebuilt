@@ -749,6 +749,10 @@ html[data-finish="A"] .finale-view img[data-overview="B"], html[data-finish="B"]
 /* rendered glide between rooms: sits over the 360 view only while it plays */
 .glide { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; visibility: hidden; }
 .glide.is-on { visibility: visible; }
+/* waiting walk videos stay composited, just transparent: shown from visibility: hidden, the GPU set
+   up their drawing at the first frame of the walk (a 67 ms stall in a trace) */
+.glide-video { object-fit: cover; background: transparent; visibility: visible; opacity: 0; }
+.glide-video.is-on { opacity: 1; }
 
 /* loading: just the orb in a round glass chip, no words on screen */
 .tour-status-orb { display: none; }

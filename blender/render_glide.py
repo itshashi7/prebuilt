@@ -9,7 +9,7 @@ Frames are square masters (horizontal and vertical field of view both 91.5 deg);
 cuts a 16:9 set for laptops and TVs and a 9:16 set for phones out of them, each at full sharpness.
 Writes renders/glide/<day|night>_<A|B>/s<k>_<nnn>.jpg and renders/glide/glide.json (paths, frame counts, headings).
 """
-import bpy, sys, os, math, json, argparse, time
+import bpy, sys, os, math, json, argparse, time, shutil
 from mathutils import Vector
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -26,6 +26,8 @@ ap.add_argument("--out", default="renders/glide")
 ap.add_argument("--only", default="", help="segment numbers to render")
 ap.add_argument("--preview", action="store_true", help="first, middle and last frame of each segment only")
 ap.add_argument("--frames", default="", help="with --preview: these frame numbers instead")
+ap.add_argument("--density", type=int, default=1, help="frames per --step: 3 adds two in-between frames to an existing render (60 fps video)")
+ap.add_argument("--reuse", default="", help="folder of an existing --density 1 render: its frames are copied in, not rendered again")
 a = ap.parse_args(argv)
 
 scene = bpy.context.scene
@@ -124,13 +126,25 @@ except Exception as ex:
 scene.render.use_persistent_data = True
 scene.render.image_settings.file_format = "JPEG"; scene.render.image_settings.quality = 93
 
-meta = {"hfov": math.degrees(HFOV), "aspect": [1, 1], "step": a.step, "segments": []}
+meta = {"hfov": math.degrees(HFOV), "aspect": [1, 1], "step": a.step / a.density, "segments": []}
 only = {int(x) for x in a.only.split(",")} if a.only else None
 t0 = time.time(); frames_done = 0
 for k, s in enumerate(SEGMENTS):
     pts = [C[s["from"]]] + [Vector(v) for v in s["via"]] + [C[s["to"]]]
     path, length = rounded_path(pts, a.step)
     yaws = yaws_for(path, ARRIVE.get(s["to"]))
+    if a.density > 1:
+        # the same positions and headings as the --density 1 render at every density-th frame (so its
+        # frames are reused unchanged), with in-between positions on the same path and headings
+        # interpolated smoothly (Catmull-Rom) through the original ones
+        D = a.density
+        path = [path[i // D].lerp(path[i // D + 1], (i % D) / D) if i % D else path[i // D] for i in range((len(path) - 1) * D + 1)]
+        def cr(j):
+            i0 = int(j); f = j - i0
+            if f == 0: return yaws[i0]
+            p0, p1, p2, p3 = yaws[max(0, i0 - 1)], yaws[i0], yaws[i0 + 1], yaws[min(len(yaws) - 1, i0 + 2)]
+            return 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f ** 3)
+        yaws = [cr(i / D) for i in range(len(path))]
     u = lambda y: ((0.5 + y / (2 * math.pi)) % 1 + 1) % 1
     meta["segments"].append({"from": s["from"], "to": s["to"], "count": len(path), "length": round(length, 3),
                              "uStart": round(u(yaws[0]), 5), "uEnd": round(u(yaws[-1]), 5)})
@@ -140,6 +154,14 @@ for k, s in enumerate(SEGMENTS):
     elif a.frames: idx = [int(x) for x in a.frames.split(",") if int(x) < len(path)]
     else: idx = sorted({0, len(path) // 2, len(path) - 1})
     for i in idx:
+        dst = os.path.join(out_dir, f"s{k}_{i:03d}.jpg")
+        if a.reuse and a.density > 1 and i % a.density == 0:
+            src = os.path.join(a.reuse, var, f"s{k}_{i // a.density:03d}.jpg")
+            if os.path.exists(src):
+                if not os.path.exists(dst): shutil.copyfile(src, dst)
+                continue
+        if os.path.exists(dst):            # resumable: frames already rendered are kept
+            continue
         p = path[i]
         cam.location = (p.x, p.y, EYE)
         cam.rotation_euler = (math.radians(90), 0, -yaws[i])
