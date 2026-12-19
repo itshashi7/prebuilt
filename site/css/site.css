@@ -906,20 +906,6 @@ html.in-tour :is(.brand-facts, .brand-cta) { display: none; }
 /* About stays reachable on phones from the tour bar */
 @media (max-width: 760px) { html.in-tour .brandbar > .text-button { display: flex; } }
 
-/* ---------------------------------------------------------------- loader: the monogram fills like a gauge */
-.loader {
-  position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 18px;
-  background: var(--graphite); clip-path: inset(0 0 0 0);
-  transition: clip-path 800ms cubic-bezier(0.76, 0, 0.24, 1);
-}
-.loader.is-done { clip-path: inset(0 0 100% 0); }
-.loader-mark { width: 48px; height: 64px; overflow: visible; }
-.loader-p { fill: none; stroke: rgba(236, 233, 228, 0.22); stroke-width: 7; stroke-linecap: square; }
-.loader-p--fill { stroke: var(--plaster); }
-.loader-count { font-size: 0.72rem; letter-spacing: 0.2em; color: var(--mist); font-variant-numeric: tabular-nums; }
-html:not(.js) .loader { display: none; }
-@media (prefers-reduced-motion: reduce) { .loader { transition: opacity 200ms; } .loader.is-done { opacity: 0; clip-path: none; } }
-
 /* ================================================================ "One set of rules": the plan on warm paper, split into its layers */
 #intro { height: 840svh; }   /* the rules beat adds 2.4 of the timeline's 8.4 (was 6 over 600svh) */
 .intro-plan { perspective: 1800px; }
