@@ -1,9 +1,9 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192130";
-import { createPlan } from "./plan.js?v=202612192130";
-import { GlidePlayer } from "./glide.js?v=202612192130";
-import { VideoGlide } from "./walkvideo.js?v=202612192130";
-import { mountOrb } from "./orb.js?v=202612192130";
-import { concept, finishes, views, products } from "./config.js?v=202612192130";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192200";
+import { createPlan } from "./plan.js?v=202612192200";
+import { GlidePlayer } from "./glide.js?v=202612192200";
+import { VideoGlide } from "./walkvideo.js?v=202612192200";
+import { mountOrb } from "./orb.js?v=202612192200";
+import { concept, finishes, views, products } from "./config.js?v=202612192200";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -696,7 +696,17 @@ function stepBy(dir) {
 }
 // a resize (fullscreen on a TV, a phone turning) moves where each room sits on the page;
 // the walk carries on and the page catches up when it comes to rest
-function resettleOnRefresh() { syncScroll(); }
+// A re-measure (the window growing, as LinkedIn's in-app browser does when its sheet is pulled
+// up) moves every scroll position but not the page's offset, which then fell before the tour:
+// the tour slid off screen and closed. The room you were in is kept and put back.
+let keepStop = null;
+function holdForRefresh() { keepStop = stepper.on ? Math.round(walk.target ?? walk.s) : null; }
+function resettleOnRefresh() {
+  const i = keepStop; keepStop = null;
+  if (i === null) { syncScroll(); return; }
+  if (!stepper.on) tourMode(true);
+  if (walk.hop || walk.ticking) syncScroll(); else scrollToStop(i, false);
+}
 // the end card scrolls itself only when it is taller than the screen (a phone on its side)
 const ownScroll = (t) => { const c = t.closest?.(".finale-card"); return !!c && c.scrollHeight > c.clientHeight + 1; };
 // a new gesture starts after a short pause in the wheel events
@@ -1278,6 +1288,7 @@ async function intro() {
   // small toolbar resizes are ignored above; a big change (the in-app browser settling) re-measures
   let laidOutAt = innerHeight;
   addEventListener("resize", () => { if (Math.abs(innerHeight - laidOutAt) > 150) { laidOutAt = innerHeight; ScrollTrigger.refresh(); } });
+  ScrollTrigger.addEventListener("refreshInit", holdForRefresh);
   ScrollTrigger.addEventListener("refresh", resettleOnRefresh);
   smoother = ScrollSmoother.create({
     wrapper: "#smooth-wrapper", content: "#smooth-content",
