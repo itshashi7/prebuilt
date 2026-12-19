@@ -1,9 +1,9 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192300";
-import { createPlan } from "./plan.js?v=202612192300";
-import { GlidePlayer } from "./glide.js?v=202612192300";
-import { VideoGlide } from "./walkvideo.js?v=202612192300";
-import { mountOrb } from "./orb.js?v=202612192300";
-import { concept, finishes, views, products } from "./config.js?v=202612192300";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192315";
+import { createPlan } from "./plan.js?v=202612192315";
+import { GlidePlayer } from "./glide.js?v=202612192315";
+import { VideoGlide } from "./walkvideo.js?v=202612192315";
+import { mountOrb } from "./orb.js?v=202612192315";
+import { concept, finishes, views, products } from "./config.js?v=202612192315";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -630,6 +630,7 @@ function tourMode(on) {
   stepper.on = on;
   if (on) {
     tourEl.classList.add("is-live");   // in the tour its controls show, whatever the scroll position says
+    document.documentElement.classList.remove("on-paper");
     filmDone();
     // the scroll or swipe that brought you in is spent: it stops in the living room, and only a
     // new one walks on (a trackpad's momentum carried you straight past it to the dining room)
@@ -1342,7 +1343,8 @@ async function intro() {
     scrollTrigger: { trigger: "#intro", start: "top top", end: "bottom bottom", scrub: 0.25 },
     onUpdate: () => {
       const t = tl.time();
-      document.documentElement.classList.toggle("on-paper", t > 1.65 && t < 3.75);
+      // the paper look (dark bar) belongs to the intro only, whatever the timeline reads in the tour
+      document.documentElement.classList.toggle("on-paper", !stepper.on && t > 1.65 && t < 3.75);
       rules.show(Math.max(0, Math.min(3, Math.floor((t - RULE0) / RULE_LEN))));
     },
   });
