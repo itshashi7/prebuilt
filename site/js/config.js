@@ -5,7 +5,7 @@
 export const concept = {
   name: "Prebuilt",
   tag: "A concept",
-  author: "Hashim Khan N",
+  author: "Hashim Khan",
   credit: "Concept, 3D and interactive build",
   linkedin: "https://www.linkedin.com/in/hashim-khan-7b07b3223/",   // the link hides itself if this is empty
 };

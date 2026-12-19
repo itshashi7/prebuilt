@@ -13,7 +13,7 @@ Visits: on
 LinkedIn viewers and demo audiences, mostly on a phone, often seeing it once and briefly. The owner also presents it on a laptop or TV.
 
 ## Brand
-- Name: "Prebuilt, A concept". A fictional concept brand, credited to Hashim Khan N (LinkedIn only).
+- Name: "Prebuilt, A concept". A fictional concept brand, credited to Hashim Khan (LinkedIn only).
 - Color: graphite #22252a with plaster #ece9e4 text and mist #a3a7ab secondary text. The accent follows the finish on show: brass #c9a46a for A, oak #d8c6a5 for B (css/site.css :root).
 - Type: Switzer 300–600 for everything. Light 300 for display headings and room titles.
 - Keep: the iOS translucent material on labels, pills, sheets and the finish switch; the iOS sheet curve (--ios-ease); white page-dot room list; rendered imagery as the hero.
