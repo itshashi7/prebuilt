@@ -1,9 +1,9 @@
-import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192200";
-import { createPlan } from "./plan.js?v=202612192200";
-import { GlidePlayer } from "./glide.js?v=202612192200";
-import { VideoGlide } from "./walkvideo.js?v=202612192200";
-import { mountOrb } from "./orb.js?v=202612192200";
-import { concept, finishes, views, products } from "./config.js?v=202612192200";
+import { PanoViewer, uvFromWorld, walkHeading, frameSet } from "./viewer.js?v=202612192245";
+import { createPlan } from "./plan.js?v=202612192245";
+import { GlidePlayer } from "./glide.js?v=202612192245";
+import { VideoGlide } from "./walkvideo.js?v=202612192245";
+import { mountOrb } from "./orb.js?v=202612192245";
+import { concept, finishes, views, products } from "./config.js?v=202612192245";
 
 const $ = (s, r = document) => r.querySelector(s);
 let smoother = null;
@@ -629,6 +629,7 @@ function tourMode(on) {
   if (stepper.on === on || !smoother) return;
   stepper.on = on;
   if (on) {
+    tourEl.classList.add("is-live");   // in the tour its controls show, whatever the scroll position says
     filmDone();
     // the scroll or swipe that brought you in is spent: it stops in the living room, and only a
     // new one walks on (a trackpad's momentum carried you straight past it to the dining room)
@@ -1299,7 +1300,7 @@ async function intro() {
   ScrollTrigger.create({ trigger: "#intro", start: "top top", end: "bottom bottom", pin: ".intro-stage", pinSpacing: false });
   // the tour wakes (UI + rendering) only when the intro has handed over to it
   ScrollTrigger.create({ trigger: "#intro", start: "top top", end: "bottom bottom",
-    onUpdate: (st) => { $("#tour").classList.toggle("is-live", st.progress > 0.9); viewer.busy(); } });
+    onUpdate: (st) => { $("#tour").classList.toggle("is-live", st.progress > 0.9 || stepper.on); viewer.busy(); } });
   // the walkthrough: the tour holds still while scrolling walks the route, one screen per step
   walk.trigger = ScrollTrigger.create({
     trigger: "#tour", start: "top top", end: () => "+=" + Math.round(innerHeight * 1.5 * last),

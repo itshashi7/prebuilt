@@ -998,3 +998,13 @@ html.on-paper .brand-cta { background: #24262a; color: #ece9e4; }
 .tour-actions > * { pointer-events: auto; }
 .tour-bottom > .plan-card, .plan-card .plan-mini, .plan-card .plan--mini { pointer-events: none; }
 .plan-card :is(button, a, .plan-room, .plan-cam) { pointer-events: auto; }
+
+/* Inside the tour the 360 view is the whole screen, fixed to the window itself, never to the
+   page's scroll position. In-app browsers (LinkedIn's pull-up sheet) shift that position as the
+   sheet opens and closes, which slid the tour down the screen. Scrolling back up to the intro
+   drops this and the page takes over again. */
+html.in-tour #smooth-content { transform: none !important; }
+html.in-tour #tour {
+  position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important;
+  max-width: none !important; max-height: none !important; margin: 0 !important; transform: none !important; z-index: 5;
+}
